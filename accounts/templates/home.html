@@ -3,19 +3,55 @@
 {% block title %}Главная - BeBetter{% endblock %}
 
 {% block content %}
-<div class="container mt-4 text-center">
-    <h1>Добро пожаловать, {{ user.first_name|default:user.username }}!</h1>
-    <h3>Ваш текущий уровень: {{ user.userprofile.level }}</h3>
+<div class="container mt-5">
+    <!-- Информация о пользователе -->
+    <div class="text-center mb-5">
+        <h2>Привет, <strong>{% if user.first_name %}{{ user.first_name }}{% else %}{{ user.username }}{% endif %}</strong></h2>
+        <h5>Текущий уровень: {{ user.userprofile.level }}</h5>
+    </div>
 
-    <div class="card mt-4">
-        <div class="card-header">
-            <h5>Текущая задача</h5>
-        </div>
-        <div class="card-body">
-            <p>{{ user.userprofile.current_task }}</p>
+    <!-- Текущий этап -->
+    <div class="row mb-5">
+        <div class="col-md-6 offset-md-3">
+            <div class="card shadow">
+                <div class="card-header bg-dark text-white text-center">
+                    <h4>Текущий этап</h4>
+                </div>
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <p class="mb-0"><strong>{{ current_task }}</strong></p>
+                    <a href="#" class="btn btn-primary">Сделал</a>
+                </div>
+                {% if resource_link %}
+                    <a href="{{ resource_link }}" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">Подбронее</a>
+                {% endif %}
+
+            </div>
         </div>
     </div>
 
-    <a href="/dashboard/" class="btn btn-primary mt-4">Перейти к профилю</a>
+    <!-- Предыдущие этапы -->
+    <div class="table-responsive">
+        <table class="table table-bordered text-center">
+            <thead class="bg-dark text-white">
+                <tr>
+                    <th>Предыдущие этапы</th>
+                    <th>Уровень</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for stage in previous_stages %}
+                <tr>
+                    <td>{{ stage.task }}</td>
+                    <td>Уровень {{ stage.level }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="text-center mt-5">
+        <a href="{% url 'update_user' %}" class="btn btn-primary">Редактировать аккаунт</a>
+    </div>
 </div>
 {% endblock %}
+
+

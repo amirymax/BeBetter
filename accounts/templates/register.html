@@ -1,11 +1,18 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Регистрация - BeBetter{% endblock %}
-
 {% block content %}
 <div class="container d-flex justify-content-center align-items-center" style="min-height: 80vh;">
-    <div class="card p-4 shadow-lg" style="width: 100%; max-width: 400px;">
-        <h1 class="text-center mb-4">Регистрация</h1>
+    <div class="card p-4 shadow-lg" style="width: 100%; max-width: 400px; border-radius: 25px;">
+        <!-- Логотип -->
+        <div class="text-center">
+            <img src="{% static 'images/logo.jpg' %}" alt="BeBetter Logo" class="mb-4" style="width: 120px;">
+        </div>
+        <!-- Заголовок -->
+        <h2 class="text-center mb-4" style="font-family: 'Cursive', sans-serif; font-weight: bold;">Регистрация</h2>
+        
+        <!-- Сообщения об ошибках -->
         {% if messages %}
             <div class="alert alert-danger" role="alert">
                 {% for message in messages %}
@@ -13,56 +20,84 @@
                 {% endfor %}
             </div>
         {% endif %}
+        
+        <!-- Форма регистрации -->
         <form method="post" action="">
             {% csrf_token %}
             <div class="mb-3">
-                <label for="username" class="form-label">Имя пользователя</label>
+                <input
+                    type="text"
+                    name="first_name"
+                    class="form-control"
+                    placeholder="Имя и фамилия"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
+                    required
+                >
+            </div>
+            <div class="mb-3">
                 <input
                     type="text"
                     name="username"
                     class="form-control"
-                    id="username"
-                    placeholder="Введите имя пользователя"
+                    placeholder="Имя пользователя"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
                     required
                 >
             </div>
             <div class="mb-3">
-                <label for="email" class="form-label">Электронная почта</label>
                 <input
-                    type="email"
-                    name="email"
+                    type="date"
+                    name="birth_date"
                     class="form-control"
-                    id="email"
-                    placeholder="Введите адрес электронной почты"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
                     required
                 >
             </div>
             <div class="mb-3">
-                <label for="password" class="form-label">Пароль</label>
+                <select
+                    name="category"
+                    class="form-select"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
+                    required
+                >
+                    <option value="science">Наука</option>
+                    <option value="art">Искусство</option>
+                    <option value="health">Медицина</option>
+                    <option value="sport">Спорт</option>
+                    <option value="it">IT</option>
+                    <option value="business">Бизнес</option>
+                </select>
+            </div>
+            <div class="mb-3">
                 <input
                     type="password"
                     name="password"
                     class="form-control"
-                    id="password"
-                    placeholder="Введите пароль"
+                    placeholder="Пароль"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
                     required
                 >
             </div>
             <div class="mb-3">
-                <label for="confirm_password" class="form-label">Подтвердите пароль</label>
                 <input
                     type="password"
                     name="confirm_password"
                     class="form-control"
-                    id="confirm_password"
                     placeholder="Подтвердите пароль"
+                    style="background-color: #f8f9fa; border-radius: 15px;"
                     required
                 >
             </div>
-            <button type="submit" class="btn btn-primary w-100">Зарегистрироваться</button>
+            <button
+                type="submit"
+                class="btn btn-primary w-100"
+                style="border-radius: 15px; font-weight: bold; background-color: #2c3e50; border: none;"
+            >
+                Зарегистрироваться
+            </button>
         </form>
         <div class="text-center mt-3">
-            <p>Уже есть аккаунт? <a href="/login/">Войдите</a></p>
+            <p>Уже есть аккаунт? <a href="/login/">Войти</a></p>
         </div>
     </div>
 </div>
