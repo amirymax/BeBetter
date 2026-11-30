@@ -24,8 +24,14 @@ from .bot import handle_update
 from .models import TelegramLink, Verification
 from .telegram import deep_link
 from .throttles import RealIPScopedThrottle
+from django.utils.translation import get_language_from_request
+from django.utils.translation import gettext as _
 
 log = logging.getLogger(__name__)
+
+
+def _lang(request):
+    return get_language_from_request(request) or settings.LANGUAGE_CODE
 
 
 def _cleanup():
@@ -64,6 +70,7 @@ def register(request):
         first_name=data.validated_data["first_name"],
         username=data.validated_data["username"],
         password_hash=make_password(data.validated_data["password"]),
+        language=_lang(request),
     )
     return _start_response(v)
 
@@ -80,10 +87,10 @@ def password_reset(request):
     """Step 1 of reset: always answers the same way, so it doesn't reveal which usernames exist."""
     username = str(request.data.get("username", "")).strip()
     if not username:
-        return Response({"username": ["This field is required."]}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"username": [_("This field is required.")]}, status=status.HTTP_400_BAD_REQUEST)
     _cleanup()
     user = User.objects.filter(username__iexact=username).first()
-    v = Verification.objects.create(purpose=Verification.RESET, username=username, user=user)
+    v = Verification.objects.create(purpose=Verification.RESET, username=username, user=user, language=_lang(request))
     return _start_response(v)
 
 
@@ -108,9 +115,9 @@ def password_reset_confirm(request):
             .first()
         )
         if v is None or v.status != Verification.VERIFIED or v.user is None:
-            return Response({"detail": "This reset link is not confirmed in Telegram."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": _("This reset link is not confirmed in Telegram.")}, status=status.HTTP_400_BAD_REQUEST)
         if v.is_expired():
-            return Response({"detail": "This reset link has expired. Please start again."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": _("This reset link has expired. Please start again.")}, status=status.HTTP_400_BAD_REQUEST)
         user = v.user
         try:
             _check_password(data.validated_data["password"], user)
@@ -137,7 +144,7 @@ def verification_status(request, key):
     with transaction.atomic():
         v = Verification.objects.select_for_update().filter(key=key).first()
         if v is None:
-            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response({"detail": _("Not found.")}, status=status.HTTP_404_NOT_FOUND)
 
         body = {"purpose": v.purpose, "status": v.status, "reason": v.reason or None, "expires_at": v.expires_at}
         if v.is_expired():

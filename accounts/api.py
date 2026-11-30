@@ -8,6 +8,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from django.utils.translation import gettext as _
 
 class UserSerializer(serializers.ModelSerializer):
     telegram_username = serializers.SerializerMethodField()
@@ -38,7 +39,7 @@ class RegisterSerializer(serializers.Serializer):
         value = value.strip()
         User.username_validator(value)
         if User.objects.filter(username__iexact=value).exists():
-            raise serializers.ValidationError("This username is already taken.")
+            raise serializers.ValidationError(_("This username is already taken."))
         return value
 
     def validate(self, attrs):
@@ -59,7 +60,7 @@ class UpdateMeSerializer(serializers.Serializer):
         value = value.strip()
         User.username_validator(value)
         if User.objects.filter(username__iexact=value).exclude(pk=self.instance.pk).exists():
-            raise serializers.ValidationError("This username is already taken.")
+            raise serializers.ValidationError(_("This username is already taken."))
         return value
 
     def validate_password(self, value):
@@ -80,7 +81,7 @@ def login(request):
         password=request.data.get("password", ""),
     )
     if user is None:
-        return Response({"detail": "Wrong username or password."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": _("Wrong username or password.")}, status=status.HTTP_400_BAD_REQUEST)
     return _auth_response(user)
 
 
@@ -106,7 +107,7 @@ def me(request):
 
     elif request.method == "DELETE":
         if not user.check_password(request.data.get("password", "")):
-            return Response({"password": ["Wrong password."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"password": [_("Wrong password.")]}, status=status.HTTP_400_BAD_REQUEST)
         user.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 

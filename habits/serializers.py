@@ -3,6 +3,7 @@ import re
 from rest_framework import serializers
 
 from .models import Habit
+from django.utils.translation import gettext as _
 
 HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -32,26 +33,26 @@ class HabitSerializer(serializers.ModelSerializer):
     def validate_name(self, value):
         value = value.strip()
         if not value:
-            raise serializers.ValidationError("Name can't be empty.")
+            raise serializers.ValidationError(_("Name can't be empty."))
         return value
 
     def validate_color(self, value):
         if not HEX_COLOR.match(value):
-            raise serializers.ValidationError("Use a hex color like #8BC34A.")
+            raise serializers.ValidationError(_("Use a hex color like #8BC34A."))
         return value.upper()
 
     def validate_weekdays(self, value):
         if not isinstance(value, list) or any(
             not isinstance(d, int) or isinstance(d, bool) or not 0 <= d <= 6 for d in value
         ):
-            raise serializers.ValidationError("Weekdays must be a list of numbers 0 (Mon) .. 6 (Sun).")
+            raise serializers.ValidationError(_("Weekdays must be a list of numbers 0 (Mon) .. 6 (Sun)."))
         return sorted(set(value))
 
     def validate(self, attrs):
         schedule_type = attrs.get("schedule_type", getattr(self.instance, "schedule_type", Habit.SCHEDULE_DAILY))
         weekdays = attrs.get("weekdays", getattr(self.instance, "weekdays", []))
         if schedule_type == Habit.SCHEDULE_WEEKDAYS and not weekdays:
-            raise serializers.ValidationError({"weekdays": ["Pick at least one weekday."]})
+            raise serializers.ValidationError({"weekdays": [_("Pick at least one weekday.")]})
         if schedule_type == Habit.SCHEDULE_DAILY:
             attrs["weekdays"] = []
         return attrs

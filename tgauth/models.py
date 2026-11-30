@@ -51,6 +51,8 @@ class Verification(models.Model):
     telegram_id = models.BigIntegerField(null=True, blank=True)
     telegram_username = models.CharField(max_length=64, blank=True)
 
+    language = models.CharField(max_length=8, default="en")  # site language; the bot answers in it
+
     created_at = models.DateTimeField(auto_now_add=True)
     verified_at = models.DateTimeField(null=True, blank=True)
 

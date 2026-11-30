@@ -10,13 +10,14 @@ from . import streaks
 from .models import Habit, HabitLog
 from .serializers import HabitSerializer, LogSerializer
 from .timezones import local_date, user_today, user_tz
+from django.utils.translation import gettext as _
 
 
 def _parse_date(value: str) -> date:
     try:
         return date.fromisoformat(value)
     except (TypeError, ValueError):
-        raise ValidationError({"date": ["Use the format YYYY-MM-DD."]})
+        raise ValidationError({"date": [_("Use the format YYYY-MM-DD.")]})
 
 
 def _done_dates(habit) -> set:
@@ -61,7 +62,7 @@ class HabitViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         if not kwargs.get("partial"):
-            return Response({"detail": "Use PATCH to edit a habit."}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
+            return Response({"detail": _("Use PATCH to edit a habit.")}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
         response = super().update(request, *args, **kwargs)
         habit = self.get_object()
         self._streaks = _streak_map([habit], request)
@@ -77,9 +78,9 @@ class HabitViewSet(viewsets.ModelViewSet):
         day = _parse_date(day)
         today, tz = user_today(request), user_tz(request)
         if day > today:
-            raise ValidationError({"date": ["Can't log a future day."]})
+            raise ValidationError({"date": [_("Can't log a future day.")]})
         if day < local_date(habit.created_at, tz):
-            raise ValidationError({"date": ["Can't log a day before the habit was created."]})
+            raise ValidationError({"date": [_("Can't log a day before the habit was created.")]})
 
         body = LogSerializer(data=request.data)
         body.is_valid(raise_exception=True)

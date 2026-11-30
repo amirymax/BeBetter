@@ -1,32 +1,38 @@
 """Handles updates from Telegram (via webhook)."""
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
+from django.utils import timezone, translation
+from django.utils.translation import gettext_lazy as _
 
 from .models import TelegramLink, Verification
 from .telegram import send_message
 
-SITE = "https://bebetter.site"
-
 MSG = {
-    "welcome": "👋 Hi! I'm the BeBetter bot. I confirm sign-ups and password resets for {site}.\n"
-               "Start from the website and it will send you here.",
-    "invalid": "⚠️ This link is invalid or was already used. Please start again on {site}.",
-    "expired": "⌛ This link has expired. Please start again on {site}.",
-    "signup_ok": "✅ Telegram confirmed! Go back to {site} — your account is being created.",
-    "already_linked": "⚠️ This Telegram account is already linked to a BeBetter account (@{username}). "
-                      "One Telegram account can have only one BeBetter account. "
-                      "Forgot the password? Use “Forgot password” on {site}.",
-    "reset_ok": "✅ Confirmed! Go back to {site} and set your new password.",
-    "reset_wrong": "⛔ This Telegram account isn't linked to that BeBetter account, so the reset was refused.",
-    "reset_alert": "⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
-                   "from another Telegram account. It was blocked. If it was you, use the Telegram "
-                   "account linked to BeBetter.",
+    "welcome": _("👋 Hi! I'm the BeBetter bot. I confirm sign-ups and password resets for {site}.\n"
+                 "Start from the website and it will send you here."),
+    "invalid": _("⚠️ This link is invalid or was already used. Please start again on {site}."),
+    "expired": _("⌛ This link has expired. Please start again on {site}."),
+    "signup_ok": _("✅ Telegram confirmed! Go back to {site} — your account is being created."),
+    "already_linked": _("⚠️ This Telegram account is already linked to a BeBetter account (@{username}). "
+                        "One Telegram account can have only one BeBetter account. "
+                        "Forgot the password? Use “Forgot password” on {site}."),
+    "reset_ok": _("✅ Confirmed! Go back to {site} and set your new password."),
+    "reset_wrong": _("⛔ This Telegram account isn't linked to that BeBetter account, so the reset was refused."),
+    "reset_alert": _("⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
+                     "from another Telegram account. It was blocked. If it was you, use the Telegram "
+                     "account linked to BeBetter."),
 }
 
 
-def _say(chat_id, name, **kw):
-    send_message(chat_id, MSG[name].format(site=SITE, **kw))
+def _lang(code: str | None) -> str:
+    code = (code or "").lower()
+    return "ru" if code.startswith("ru") else "en"
+
+
+def _say(chat_id, name, lang, **kw):
+    with translation.override(_lang(lang)):
+        text = str(MSG[name]).format(site=settings.SITE_URL.removeprefix("https://"), **kw)
+    send_message(chat_id, text)
 
 
 def handle_update(update: dict):
@@ -40,7 +46,7 @@ def handle_update(update: dict):
     chat_id = chat["id"]
     parts = text.split(maxsplit=1)
     if parts[0].split("@")[0] != "/start" or len(parts) == 1:
-        _say(chat_id, "welcome")
+        _say(chat_id, "welcome", sender.get("language_code"))
         return
 
     handle_start(chat_id, sender, parts[1].strip())
@@ -53,10 +59,11 @@ def handle_start(chat_id: int, sender: dict, key: str):
     with transaction.atomic():
         v = Verification.objects.select_for_update().filter(key=key).first()
         if v is None or v.status != Verification.PENDING:
-            _say(chat_id, "invalid")
+            _say(chat_id, "invalid", sender.get("language_code"))
             return
+        lang = v.language
         if v.is_expired():
-            _say(chat_id, "expired")
+            _say(chat_id, "expired", lang)
             return
 
         v.telegram_id = tg_id
@@ -67,11 +74,11 @@ def handle_start(chat_id: int, sender: dict, key: str):
             if existing:
                 v.status, v.reason = Verification.REJECTED, "telegram_already_linked"
                 v.save()
-                _say(chat_id, "already_linked", username=existing.user.username)
+                _say(chat_id, "already_linked", lang, username=existing.user.username)
                 return
             v.status, v.verified_at = Verification.VERIFIED, timezone.now()
             v.save()
-            _say(chat_id, "signup_ok")
+            _say(chat_id, "signup_ok", lang)
             return
 
         # password reset
@@ -79,10 +86,10 @@ def handle_start(chat_id: int, sender: dict, key: str):
         if link is None or link.telegram_id != tg_id:
             v.status, v.reason = Verification.REJECTED, "telegram_mismatch"
             v.save()
-            _say(chat_id, "reset_wrong")
+            _say(chat_id, "reset_wrong", lang)
             if link is not None:
-                _say(link.telegram_id, "reset_alert", username=v.user.username)
+                _say(link.telegram_id, "reset_alert", lang, username=v.user.username)
             return
         v.status, v.verified_at = Verification.VERIFIED, timezone.now()
         v.save()
-        _say(chat_id, "reset_ok")
+        _say(chat_id, "reset_ok", lang)

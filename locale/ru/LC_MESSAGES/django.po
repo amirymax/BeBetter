@@ -1,0 +1,138 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"POT-Creation-Date: 2026-11-30 10:22+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);\n"
+
+#: accounts/api.py:42 accounts/api.py:63
+msgid "This username is already taken."
+msgstr "Это имя пользователя уже занято."
+
+#: accounts/api.py:84
+msgid "Wrong username or password."
+msgstr "Неверное имя пользователя или пароль."
+
+#: accounts/api.py:110
+msgid "Wrong password."
+msgstr "Неверный пароль."
+
+#: habits/serializers.py:36
+msgid "Name can't be empty."
+msgstr "Название не может быть пустым."
+
+#: habits/serializers.py:41
+msgid "Use a hex color like #8BC34A."
+msgstr "Укажите цвет в формате HEX, например #8BC34A."
+
+#: habits/serializers.py:48
+msgid "Weekdays must be a list of numbers 0 (Mon) .. 6 (Sun)."
+msgstr "Дни недели — это список чисел от 0 (пн) до 6 (вс)."
+
+#: habits/serializers.py:55
+msgid "Pick at least one weekday."
+msgstr "Выберите хотя бы один день недели."
+
+#: habits/views.py:20
+msgid "Use the format YYYY-MM-DD."
+msgstr "Используйте формат ГГГГ-ММ-ДД."
+
+#: habits/views.py:65
+msgid "Use PATCH to edit a habit."
+msgstr "Для изменения привычки используйте PATCH."
+
+#: habits/views.py:81
+msgid "Can't log a future day."
+msgstr "Нельзя отметить день, который ещё не наступил."
+
+#: habits/views.py:83
+msgid "Can't log a day before the habit was created."
+msgstr "Нельзя отметить день до создания привычки."
+
+#: tgauth/bot.py:11
+#, python-brace-format
+msgid ""
+"👋 Hi! I'm the BeBetter bot. I confirm sign-ups and password resets for {site}.\n"
+"Start from the website and it will send you here."
+msgstr ""
+"👋 Привет! Я бот BeBetter. Я подтверждаю регистрацию и сброс пароля на {site}.\n"
+"Начните на сайте — он сам отправит вас сюда."
+
+#: tgauth/bot.py:13
+#, python-brace-format
+msgid ""
+"⚠️ This link is invalid or was already used. Please start again on {site}."
+msgstr ""
+"⚠️ Ссылка недействительна или уже использована. Начните заново на {site}."
+
+#: tgauth/bot.py:14
+#, python-brace-format
+msgid "⌛ This link has expired. Please start again on {site}."
+msgstr "⌛ Срок действия ссылки истёк. Начните заново на {site}."
+
+#: tgauth/bot.py:15
+#, python-brace-format
+msgid ""
+"✅ Telegram confirmed! Go back to {site} — your account is being created."
+msgstr "✅ Telegram подтверждён! Вернитесь на {site} — ваш аккаунт создаётся."
+
+#: tgauth/bot.py:16
+#, python-brace-format
+msgid ""
+"⚠️ This Telegram account is already linked to a BeBetter account "
+"(@{username}). One Telegram account can have only one BeBetter account. "
+"Forgot the password? Use “Forgot password” on {site}."
+msgstr ""
+"⚠️ Этот Telegram уже привязан к аккаунту BeBetter (@{username}). К одному "
+"Telegram можно привязать только один аккаунт. Забыли пароль? Нажмите «Забыли"
+" пароль?» на {site}."
+
+#: tgauth/bot.py:19
+#, python-brace-format
+msgid "✅ Confirmed! Go back to {site} and set your new password."
+msgstr "✅ Подтверждено! Вернитесь на {site} и задайте новый пароль."
+
+#: tgauth/bot.py:20
+msgid ""
+"⛔ This Telegram account isn't linked to that BeBetter account, so the reset "
+"was refused."
+msgstr ""
+"⛔ Этот Telegram не привязан к этому аккаунту BeBetter, поэтому сброс пароля "
+"отклонён."
+
+#: tgauth/bot.py:21
+#, python-brace-format
+msgid ""
+"⚠️ Someone tried to reset the password of your BeBetter account "
+"(@{username}) from another Telegram account. It was blocked. If it was you, "
+"use the Telegram account linked to BeBetter."
+msgstr ""
+"⚠️ Кто-то пытался сбросить пароль вашего аккаунта BeBetter (@{username}) с "
+"другого Telegram. Попытка заблокирована. Если это были вы, используйте "
+"Telegram, привязанный к BeBetter."
+
+#: tgauth/views.py:90
+msgid "This field is required."
+msgstr "Обязательное поле."
+
+#: tgauth/views.py:118
+msgid "This reset link is not confirmed in Telegram."
+msgstr "Сброс пароля ещё не подтверждён в Telegram."
+
+#: tgauth/views.py:120
+msgid "This reset link has expired. Please start again."
+msgstr "Срок действия ссылки истёк. Начните заново."
+
+#: tgauth/views.py:147
+msgid "Not found."
+msgstr "Не найдено."

@@ -21,7 +21,7 @@ pytest                        # run tests
 
 ## API (v1, habit tracker)
 
-Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. `Asia/Dushanbe`) so "today" matches the user's clock.
+Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. `Asia/Dushanbe`) so "today" matches the user's clock. `Accept-Language: ru` or `en` sets the language of error messages and of the bot's replies (translations in `locale/`; after changing strings run `makemessages -l ru` then `compilemessages`).
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
