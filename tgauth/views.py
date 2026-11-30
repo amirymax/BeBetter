@@ -1,0 +1,192 @@
+import hmac
+import json
+import logging
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.models import User
+from django.db import IntegrityError, transaction
+from django.http import HttpResponse, HttpResponseForbidden
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from rest_framework import serializers, status
+from rest_framework.authtoken.models import Token
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from accounts.api import RegisterSerializer, UserSerializer, _check_password
+from accounts.models import UserProfile
+
+from .bot import handle_update
+from .models import TelegramLink, Verification
+from .telegram import deep_link
+from .throttles import RealIPScopedThrottle
+
+log = logging.getLogger(__name__)
+
+
+def _cleanup():
+    Verification.objects.filter(created_at__lt=timezone.now() - timedelta(days=1)).delete()
+
+
+def _start_response(v: Verification):
+    return Response(
+        {
+            "key": v.key,
+            "telegram_url": deep_link(v.key),
+            "bot_username": settings.TELEGRAM_BOT_USERNAME,
+            "expires_at": v.expires_at,
+        },
+        status=status.HTTP_202_ACCEPTED,
+    )
+
+
+def _auth_payload(user):
+    token, _ = Token.objects.get_or_create(user=user)
+    return {"token": token.key, "user": UserSerializer(user).data}
+
+
+# --- sign up ----------------------------------------------------------------
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([RealIPScopedThrottle])
+def register(request):
+    """Step 1 of sign-up: validate the form and hand out a Telegram deep link."""
+    data = RegisterSerializer(data=request.data)
+    data.is_valid(raise_exception=True)
+    _cleanup()
+    v = Verification.objects.create(
+        purpose=Verification.SIGNUP,
+        first_name=data.validated_data["first_name"],
+        username=data.validated_data["username"],
+        password_hash=make_password(data.validated_data["password"]),
+    )
+    return _start_response(v)
+
+
+register.cls.throttle_scope = "tg_start"
+
+
+# --- password reset ---------------------------------------------------------
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([RealIPScopedThrottle])
+def password_reset(request):
+    """Step 1 of reset: always answers the same way, so it doesn't reveal which usernames exist."""
+    username = str(request.data.get("username", "")).strip()
+    if not username:
+        return Response({"username": ["This field is required."]}, status=status.HTTP_400_BAD_REQUEST)
+    _cleanup()
+    user = User.objects.filter(username__iexact=username).first()
+    v = Verification.objects.create(purpose=Verification.RESET, username=username, user=user)
+    return _start_response(v)
+
+
+password_reset.cls.throttle_scope = "tg_start"
+
+
+class ResetConfirmSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def password_reset_confirm(request):
+    data = ResetConfirmSerializer(data=request.data)
+    data.is_valid(raise_exception=True)
+    with transaction.atomic():
+        v = (
+            Verification.objects.select_for_update()
+            .filter(key=data.validated_data["key"], purpose=Verification.RESET)
+            .select_related("user")
+            .first()
+        )
+        if v is None or v.status != Verification.VERIFIED or v.user is None:
+            return Response({"detail": "This reset link is not confirmed in Telegram."}, status=status.HTTP_400_BAD_REQUEST)
+        if v.is_expired():
+            return Response({"detail": "This reset link has expired. Please start again."}, status=status.HTTP_400_BAD_REQUEST)
+        user = v.user
+        try:
+            _check_password(data.validated_data["password"], user)
+        except serializers.ValidationError as exc:
+            return Response({"password": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
+        user.set_password(data.validated_data["password"])
+        user.save()
+        Token.objects.filter(user=user).delete()  # log out everywhere
+        v.status = Verification.USED
+        v.save()
+    return Response(_auth_payload(user))
+
+
+# --- status polling ---------------------------------------------------------
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def verification_status(request, key):
+    """
+    The site polls this every ~2s after opening the bot link.
+    status: pending | verified | rejected | expired | used
+    For a verified sign-up this call creates the account and returns {token, user} (once).
+    """
+    with transaction.atomic():
+        v = Verification.objects.select_for_update().filter(key=key).first()
+        if v is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        body = {"purpose": v.purpose, "status": v.status, "reason": v.reason or None, "expires_at": v.expires_at}
+        if v.is_expired():
+            body["status"] = "expired"
+            return Response(body)
+
+        if v.purpose == Verification.SIGNUP and v.status == Verification.VERIFIED:
+            body.update(_complete_signup(v))
+        return Response(body)
+
+
+def _complete_signup(v: Verification) -> dict:
+    if User.objects.filter(username__iexact=v.username).exists():
+        v.status, v.reason = Verification.REJECTED, "username_taken"
+        v.save()
+        return {"status": v.status, "reason": v.reason}
+    if TelegramLink.objects.filter(telegram_id=v.telegram_id).exists():
+        v.status, v.reason = Verification.REJECTED, "telegram_already_linked"
+        v.save()
+        return {"status": v.status, "reason": v.reason}
+    try:
+        with transaction.atomic():
+            user = User.objects.create(username=v.username, first_name=v.first_name, password=v.password_hash)
+            UserProfile.objects.create(user=user)  # keeps the old pages (rankings, profile) working
+            TelegramLink.objects.create(user=user, telegram_id=v.telegram_id, telegram_username=v.telegram_username)
+    except IntegrityError:
+        v.status, v.reason = Verification.REJECTED, "conflict"
+        v.save()
+        return {"status": v.status, "reason": v.reason}
+    v.status, v.user, v.password_hash = Verification.USED, user, ""
+    v.save()
+    return {"status": "verified", **_auth_payload(user)}
+
+
+# --- Telegram webhook -------------------------------------------------------
+
+@csrf_exempt
+@require_POST
+def webhook(request):
+    secret = settings.TELEGRAM_WEBHOOK_SECRET
+    given = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not secret or not hmac.compare_digest(given, secret):
+        return HttpResponseForbidden()
+    try:
+        update = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+    try:
+        handle_update(update)
+    except Exception:
+        log.exception("Telegram update failed")  # answer 200 anyway, or Telegram retries forever
+    return HttpResponse("ok")

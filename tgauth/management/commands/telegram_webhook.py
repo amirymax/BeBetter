@@ -1,0 +1,25 @@
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+
+from tgauth.telegram import call
+
+
+class Command(BaseCommand):
+    help = "Point the Telegram bot's webhook at this site (idempotent)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--url", default=f"{settings.SITE_URL}/api/telegram/webhook/")
+
+    def handle(self, *args, url, **opts):
+        if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_WEBHOOK_SECRET:
+            raise CommandError("TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET must be set.")
+        res = call(
+            "setWebhook",
+            url=url,
+            secret_token=settings.TELEGRAM_WEBHOOK_SECRET,
+            allowed_updates=["message"],
+            drop_pending_updates=False,
+        )
+        if not res or not res.get("ok"):
+            raise CommandError(f"setWebhook failed: {res}")
+        self.stdout.write(self.style.SUCCESS(f"Webhook set to {url}"))

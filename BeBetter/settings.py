@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'accounts',
     'habits',
+    'tgauth',
 ]
 
 MIDDLEWARE = [
@@ -147,7 +148,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "tg_start": os.environ.get("THROTTLE_TG_START", "10/hour"),  # sign-up / reset starts per IP
+    },
 }
+
+# --- Telegram verification (bot: @BeBetterYou_bot) ---
+SITE_URL = os.environ.get("SITE_URL", "https://bebetter.site").rstrip("/")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "BeBetterYou_bot")
+TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
 
 # Frontend origins allowed to call the API, e.g. "https://myapp.lovable.app,http://localhost:8080".
 CORS_ALLOWED_ORIGINS = env_list("DJANGO_CORS_ALLOWED_ORIGINS")

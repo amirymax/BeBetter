@@ -3,20 +3,22 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
 from rest_framework import serializers, status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .models import UserProfile
-
-
 class UserSerializer(serializers.ModelSerializer):
+    telegram_username = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "username", "first_name"]
+        fields = ["id", "username", "first_name", "telegram_username"]
+
+    def get_telegram_username(self, user):
+        link = getattr(user, "telegram", None)
+        return link.telegram_username if link else None
 
 
 def _check_password(password, user=None):
@@ -67,21 +69,6 @@ class UpdateMeSerializer(serializers.Serializer):
 def _auth_response(user, status_code=status.HTTP_200_OK):
     token, _ = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": UserSerializer(user).data}, status=status_code)
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def register(request):
-    data = RegisterSerializer(data=request.data)
-    data.is_valid(raise_exception=True)
-    with transaction.atomic():
-        user = User.objects.create_user(
-            username=data.validated_data["username"],
-            first_name=data.validated_data["first_name"],
-            password=data.validated_data["password"],
-        )
-        UserProfile.objects.create(user=user)  # keeps the existing pages (rankings, profile) working
-    return _auth_response(user, status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])

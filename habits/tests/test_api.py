@@ -5,7 +5,6 @@ from django.contrib.auth.models import User
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from accounts.models import UserProfile
 from habits.models import Habit, HabitLog
 
 pytestmark = pytest.mark.django_db
@@ -30,22 +29,6 @@ def backdate(habit, days):
 
 
 # --- auth ---------------------------------------------------------------
-
-def test_register_returns_token_and_creates_profile():
-    client = APIClient()
-    res = client.post("/api/auth/register/", {"first_name": "Ali", "username": "ali", "password": PASSWORD}, format="json")
-    assert res.status_code == 201
-    assert res.data["user"]["username"] == "ali"
-    assert res.data["token"]
-    assert UserProfile.objects.filter(user__username="ali").exists()
-
-
-def test_register_rejects_weak_password_and_taken_username():
-    User.objects.create_user(username="ali", password=PASSWORD)
-    res = APIClient().post("/api/auth/register/", {"username": "ALI", "password": "123"}, format="json")
-    assert res.status_code == 400
-    assert "username" in res.data
-
 
 def test_login_and_logout():
     User.objects.create_user(username="ali", password=PASSWORD)

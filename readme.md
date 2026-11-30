@@ -25,10 +25,13 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/api/auth/register/` | `first_name, username, password` | `{token, user}` |
+| POST | `/api/auth/register/` | `first_name, username, password` | 202 `{key, telegram_url, bot_username, expires_at}` — open `telegram_url`, user presses Start in @BeBetterYou_bot |
+| GET | `/api/auth/telegram/{key}/` | | `{purpose, status, reason, expires_at}`; status `pending\|verified\|rejected\|expired\|used`. Verified sign-up → also `{token, user}` (once) |
+| POST | `/api/auth/password-reset/` | `username` | 202 `{key, telegram_url, bot_username, expires_at}` (same answer for unknown usernames) |
+| POST | `/api/auth/password-reset/confirm/` | `key, password` | `{token, user}` (after the bot confirmed; logs out other sessions) |
 | POST | `/api/auth/login/` | `username, password` | `{token, user}` |
 | POST | `/api/auth/logout/` | | 204 |
-| GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password` | `User` |
+| GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password` | `User` (`id, username, first_name, telegram_username`) |
 | GET | `/api/habits/?archived=false\|true` | | `Habit[]` |
 | POST | `/api/habits/` | `name, emoji, color, schedule_type, weekdays` | `Habit` |
 | GET / PATCH / DELETE | `/api/habits/{id}/` | | `Habit` |
@@ -36,7 +39,9 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak}` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
 
-Errors: `{detail}` or `{field: [messages]}`.
+Errors: `{detail}` or `{field: [messages]}`. Sign-up and reset starts are limited to 10/hour per IP (429).
+
+Telegram: one Telegram account per BeBetter account; required to sign up. Webhook: `POST /api/telegram/webhook/` (checked with `TELEGRAM_WEBHOOK_SECRET`), set by `manage.py telegram_webhook`.
 
 ## Production (bebetter.site)
 

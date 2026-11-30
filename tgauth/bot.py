@@ -1,0 +1,88 @@
+"""Handles updates from Telegram (via webhook)."""
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from .models import TelegramLink, Verification
+from .telegram import send_message
+
+SITE = "https://bebetter.site"
+
+MSG = {
+    "welcome": "👋 Hi! I'm the BeBetter bot. I confirm sign-ups and password resets for {site}.\n"
+               "Start from the website and it will send you here.",
+    "invalid": "⚠️ This link is invalid or was already used. Please start again on {site}.",
+    "expired": "⌛ This link has expired. Please start again on {site}.",
+    "signup_ok": "✅ Telegram confirmed! Go back to {site} — your account is being created.",
+    "already_linked": "⚠️ This Telegram account is already linked to a BeBetter account (@{username}). "
+                      "One Telegram account can have only one BeBetter account. "
+                      "Forgot the password? Use “Forgot password” on {site}.",
+    "reset_ok": "✅ Confirmed! Go back to {site} and set your new password.",
+    "reset_wrong": "⛔ This Telegram account isn't linked to that BeBetter account, so the reset was refused.",
+    "reset_alert": "⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
+                   "from another Telegram account. It was blocked. If it was you, use the Telegram "
+                   "account linked to BeBetter.",
+}
+
+
+def _say(chat_id, name, **kw):
+    send_message(chat_id, MSG[name].format(site=SITE, **kw))
+
+
+def handle_update(update: dict):
+    message = update.get("message") or {}
+    text = (message.get("text") or "").strip()
+    sender = message.get("from") or {}
+    chat = message.get("chat") or {}
+    if not text or chat.get("type") != "private" or sender.get("is_bot"):
+        return
+
+    chat_id = chat["id"]
+    parts = text.split(maxsplit=1)
+    if parts[0].split("@")[0] != "/start" or len(parts) == 1:
+        _say(chat_id, "welcome")
+        return
+
+    handle_start(chat_id, sender, parts[1].strip())
+
+
+def handle_start(chat_id: int, sender: dict, key: str):
+    tg_id = sender.get("id")
+    tg_username = sender.get("username") or ""
+
+    with transaction.atomic():
+        v = Verification.objects.select_for_update().filter(key=key).first()
+        if v is None or v.status != Verification.PENDING:
+            _say(chat_id, "invalid")
+            return
+        if v.is_expired():
+            _say(chat_id, "expired")
+            return
+
+        v.telegram_id = tg_id
+        v.telegram_username = tg_username
+
+        if v.purpose == Verification.SIGNUP:
+            existing = TelegramLink.objects.filter(telegram_id=tg_id).select_related("user").first()
+            if existing:
+                v.status, v.reason = Verification.REJECTED, "telegram_already_linked"
+                v.save()
+                _say(chat_id, "already_linked", username=existing.user.username)
+                return
+            v.status, v.verified_at = Verification.VERIFIED, timezone.now()
+            v.save()
+            _say(chat_id, "signup_ok")
+            return
+
+        # password reset
+        link = TelegramLink.objects.filter(user=v.user).first() if v.user_id else None
+        if link is None or link.telegram_id != tg_id:
+            v.status, v.reason = Verification.REJECTED, "telegram_mismatch"
+            v.save()
+            _say(chat_id, "reset_wrong")
+            if link is not None:
+                _say(link.telegram_id, "reset_alert", username=v.user.username)
+            return
+        v.status, v.verified_at = Verification.VERIFIED, timezone.now()
+        v.save()
+        _say(chat_id, "reset_ok")

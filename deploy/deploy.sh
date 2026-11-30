@@ -38,6 +38,9 @@ deploy_backend() {
     "$dir/.venv/bin/pip" install --quiet --upgrade pip
     "$dir/.venv/bin/pip" install --quiet -r "$dir/requirements.txt"
     (cd "$dir" && .venv/bin/python manage.py migrate --noinput && .venv/bin/python manage.py collectstatic --noinput --verbosity 0)
+    if grep -q '^TELEGRAM_BOT_TOKEN=.' "$dir/.env"; then
+        (cd "$dir" && .venv/bin/python manage.py telegram_webhook) || log "WARNING: could not set Telegram webhook"
+    fi
     sudo /usr/bin/systemctl restart bebetter-api.service
     wait_healthy_status 8100
 }
