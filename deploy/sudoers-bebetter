@@ -1,0 +1,2 @@
+# /etc/sudoers.d/bebetter — let the deploy user restart only its own services
+bebetter ALL=(root) NOPASSWD: /usr/bin/systemctl restart bebetter-api.service, /usr/bin/systemctl restart bebetter-web.service

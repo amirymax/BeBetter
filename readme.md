@@ -37,3 +37,15 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
 
 Errors: `{detail}` or `{field: [messages]}`.
+
+## Production (bebetter.site)
+
+Runs on one Ubuntu VPS, no Docker. Files in `deploy/`:
+
+- `nginx-bebetter.conf`: `/api/`, `/admin/`, `/static/` go to Django (gunicorn on `127.0.0.1:8100`), everything else goes to the frontend (Node SSR on `127.0.0.1:3100`). TLS is handled by certbot, with Cloudflare in front.
+- `bebetter-api.service`, `bebetter-web.service`: systemd units, running as the `bebetter` user.
+- `deploy.sh`: installed as `/usr/local/bin/bebetter-deploy`. It pulls `main`, installs dependencies, migrates and builds, then restarts the service. The frontend is rolled back if it doesn't come up.
+- Postgres 18 (apt) database `bebetter`. Secrets are in `/srv/bebetter/backend/.env` on the server only.
+
+Auto-deploy: a push to `main` runs the GitHub Actions `deploy` job. It connects over SSH as `bebetter` with a key that can only run `bebetter-deploy backend` (or `frontend` for the frontend repo).
+Manual deploy on the server: `sudo -u bebetter bebetter-deploy backend|frontend|all`.

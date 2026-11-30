@@ -1,0 +1,18 @@
+[Unit]
+Description=BeBetter Django API (gunicorn)
+After=network.target postgresql.service
+
+[Service]
+User=bebetter
+Group=bebetter
+WorkingDirectory=/srv/bebetter/backend
+ExecStart=/srv/bebetter/backend/.venv/bin/gunicorn BeBetter.wsgi:application \
+    --bind 127.0.0.1:8100 --workers 2 --timeout 30 \
+    --access-logfile - --error-logfile -
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

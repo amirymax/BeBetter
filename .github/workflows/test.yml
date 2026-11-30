@@ -27,3 +27,23 @@ jobs:
 
       - name: Run tests
         run: pytest --disable-warnings
+
+  deploy:
+    # Only after tests pass, only for pushes to main.
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-backend
+
+    steps:
+      - name: Deploy to bebetter.site
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server key is locked to "bebetter-deploy backend"; the command sent here is ignored.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes bebetter@"$HOST" deploy

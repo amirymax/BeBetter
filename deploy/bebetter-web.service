@@ -1,0 +1,19 @@
+[Unit]
+Description=BeBetter frontend (TanStack Start SSR on Node)
+After=network.target
+
+[Service]
+User=bebetter
+Group=bebetter
+WorkingDirectory=/srv/bebetter/web
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3100
+ExecStart=/usr/local/bin/node /srv/bebetter/web/server/index.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
