@@ -10,6 +10,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from django.utils.translation import gettext as _
 
+def normalize_username(value) -> str:
+    """Usernames are case-insensitive: always stored and looked up in lowercase ("Amiri" == "amiri")."""
+    return str(value or "").strip().lower()
+
+
 class UserSerializer(serializers.ModelSerializer):
     telegram_username = serializers.SerializerMethodField()
 
@@ -36,7 +41,7 @@ class RegisterSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
 
     def validate_username(self, value):
-        value = value.strip()
+        value = normalize_username(value)
         User.username_validator(value)
         if User.objects.filter(username__iexact=value).exists():
             raise serializers.ValidationError(_("This username is already taken."))
@@ -57,7 +62,7 @@ class UpdateMeSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, required=False)
 
     def validate_username(self, value):
-        value = value.strip()
+        value = normalize_username(value)
         User.username_validator(value)
         if User.objects.filter(username__iexact=value).exclude(pk=self.instance.pk).exists():
             raise serializers.ValidationError(_("This username is already taken."))
@@ -77,7 +82,7 @@ def _auth_response(user, status_code=status.HTTP_200_OK):
 def login(request):
     user = authenticate(
         request,
-        username=request.data.get("username", ""),
+        username=normalize_username(request.data.get("username", "")),
         password=request.data.get("password", ""),
     )
     if user is None:

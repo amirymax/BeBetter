@@ -39,6 +39,8 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak}` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
 
+Usernames are case-insensitive and stored in lowercase ("Amiri" → "amiri"); login and reset accept any case.
+
 Errors: `{detail}` or `{field: [messages]}`. Sign-up and reset starts are limited to 10/hour per IP (429).
 
 Telegram: one Telegram account per BeBetter account; required to sign up. Webhook: `POST /api/telegram/webhook/` (checked with `TELEGRAM_WEBHOOK_SECRET`), set by `manage.py telegram_webhook`.

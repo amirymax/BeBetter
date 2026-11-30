@@ -214,3 +214,40 @@ def test_starts_are_throttled_per_ip():
     finally:
         api_settings.reload()
         RealIPScopedThrottle.THROTTLE_RATES = api_settings.DEFAULT_THROTTLE_RATES
+
+
+# --- usernames are case-insensitive -----------------------------------------
+
+def test_usernames_are_stored_lowercase_and_case_insensitive(sent):
+    client = APIClient()
+    key = begin_signup(client, "  Amiri ")
+    start_in_bot(client, key)
+    res = client.get(f"/api/auth/telegram/{key}/")
+    assert res.data["user"]["username"] == "amiri"
+    assert User.objects.get().username == "amiri"
+
+    # same name in another case is taken
+    res = client.post("/api/auth/register/", {"username": "AMIRI", "password": PASSWORD}, format="json")
+    assert res.status_code == 400 and "username" in res.data
+
+    # login works with any case
+    for name in ("amiri", "Amiri", "AMIRI"):
+        assert APIClient().post("/api/auth/login/", {"username": name, "password": PASSWORD}, format="json").status_code == 200
+
+    # renaming is lowercased too
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {res_token(client=c)}")
+    assert c.patch("/api/auth/me/", {"username": "Zikrullo"}, format="json").data["username"] == "zikrullo"
+
+
+def res_token(client):
+    res = client.post("/api/auth/login/", {"username": "Amiri", "password": PASSWORD}, format="json")
+    return res.data["token"]
+
+
+def test_password_reset_username_any_case(sent):
+    make_linked_user("amiri")
+    client = APIClient()
+    key = client.post("/api/auth/password-reset/", {"username": "AmIrI"}, format="json").data["key"]
+    start_in_bot(client, key, tg_id=111)
+    assert client.get(f"/api/auth/telegram/{key}/").data["status"] == "verified"

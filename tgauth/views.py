@@ -17,7 +17,7 @@ from rest_framework.decorators import api_view, permission_classes, throttle_cla
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from accounts.api import RegisterSerializer, UserSerializer, _check_password
+from accounts.api import RegisterSerializer, UserSerializer, _check_password, normalize_username
 from accounts.models import UserProfile
 
 from .bot import handle_update
@@ -85,7 +85,7 @@ register.cls.throttle_scope = "tg_start"
 @throttle_classes([RealIPScopedThrottle])
 def password_reset(request):
     """Step 1 of reset: always answers the same way, so it doesn't reveal which usernames exist."""
-    username = str(request.data.get("username", "")).strip()
+    username = normalize_username(request.data.get("username", ""))
     if not username:
         return Response({"username": [_("This field is required.")]}, status=status.HTTP_400_BAD_REQUEST)
     _cleanup()
