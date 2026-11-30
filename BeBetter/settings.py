@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'accounts',
     'habits',
     'tgauth',
+    'analytics',
 ]
 
 MIDDLEWARE = [

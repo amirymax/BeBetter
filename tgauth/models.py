@@ -74,3 +74,79 @@ class Verification(models.Model):
         if self.status == self.VERIFIED and self.purpose == self.SIGNUP:
             return False  # verified sign-up completes on the next poll
         return (now or timezone.now()) > self.expires_at
+
+
+class BotSubscriber(models.Model):
+    """
+    Everyone who reached the bot (pressed Start / wrote to it, or opened the Mini App),
+    whether or not they created an account. This is the mailing list.
+    """
+
+    SOURCE_BOT = "bot"
+    SOURCE_MINIAPP = "miniapp"
+    SOURCES = [(SOURCE_BOT, "Bot chat"), (SOURCE_MINIAPP, "Mini App")]
+
+    telegram_id = models.BigIntegerField(unique=True)
+    username = models.CharField(max_length=64, blank=True)
+    first_name = models.CharField(max_length=128, blank=True)
+    last_name = models.CharField(max_length=128, blank=True)
+    language_code = models.CharField(max_length=16, blank=True)
+    is_premium = models.BooleanField(default=False)
+
+    source = models.CharField(max_length=10, choices=SOURCES)          # how they first came
+    started = models.BooleanField(default=False)                       # wrote to the bot -> it may message them
+    allows_write = models.BooleanField(default=False)                  # Mini App granted "allow messages"
+    blocked = models.BooleanField(default=False)                       # they blocked the bot
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                             on_delete=models.SET_NULL, related_name="bot_subscriptions")
+
+    first_seen = models.DateTimeField(auto_now_add=True, db_index=True)
+    last_seen = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-first_seen"]
+
+    def __str__(self):
+        return f"@{self.username}" if self.username else str(self.telegram_id)
+
+    @property
+    def can_message(self):
+        return (self.started or self.allows_write) and not self.blocked
+
+    @classmethod
+    def touch(cls, tg_user: dict, source: str, started: bool):
+        """Create or refresh a subscriber from a Telegram `User` object. Never raises."""
+        import logging
+
+        try:
+            tg_id = tg_user.get("id")
+            if not isinstance(tg_id, int) or tg_user.get("is_bot"):
+                return None
+            fields = {
+                "username": tg_user.get("username") or "",
+                "first_name": (tg_user.get("first_name") or "")[:128],
+                "last_name": (tg_user.get("last_name") or "")[:128],
+                "language_code": tg_user.get("language_code") or "",
+                "is_premium": bool(tg_user.get("is_premium")),
+            }
+            sub, created = cls.objects.get_or_create(telegram_id=tg_id, defaults={**fields, "source": source,
+                                                                                   "started": started})
+            changed = not created and any(getattr(sub, k) != v for k, v in fields.items())
+            for k, v in fields.items():
+                setattr(sub, k, v)
+            if started and not sub.started:
+                sub.started, changed = True, True
+            if started and sub.blocked:
+                sub.blocked, changed = False, True  # writing again means they unblocked
+            if tg_user.get("allows_write_to_pm") and not sub.allows_write:
+                sub.allows_write, changed = True, True
+            if not sub.user_id:
+                link = TelegramLink.objects.filter(telegram_id=tg_id).only("user_id").first()
+                if link:
+                    sub.user_id, changed = link.user_id, True
+            if changed or not created:
+                sub.save()  # also bumps last_seen
+            return sub
+        except Exception:
+            logging.getLogger(__name__).exception("BotSubscriber.touch failed")
+            return None

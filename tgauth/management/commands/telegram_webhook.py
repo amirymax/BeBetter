@@ -17,7 +17,7 @@ class Command(BaseCommand):
             "setWebhook",
             url=url,
             secret_token=settings.TELEGRAM_WEBHOOK_SECRET,
-            allowed_updates=["message"],
+            allowed_updates=["message", "my_chat_member"],
             drop_pending_updates=False,
         )
         if not res or not res.get("ok"):

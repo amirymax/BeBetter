@@ -1,0 +1,143 @@
+{% extends "admin/base_site.html" %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  :root { --bar: #5E8E2B; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bar: #689F38; } }
+  :root[data-theme="dark"] { --bar: #689F38; }
+  .st { max-width: 1200px; }
+  .st h2 { font-size: 15px; margin: 28px 0 10px; color: var(--body-fg); text-transform: none; letter-spacing: 0; }
+  .st .muted { color: var(--body-quiet-color); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .tile { border: 1px solid var(--hairline-color); border-radius: 12px; padding: 14px 16px; background: var(--body-bg); }
+  .tile .k { font-size: 12.5px; color: var(--body-quiet-color); margin-bottom: 6px; }
+  .tile .v { font-size: 30px; font-weight: 700; line-height: 1.1; color: var(--body-fg); }
+  .tile .s { font-size: 12.5px; color: var(--body-quiet-color); margin-top: 6px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+  .card { border: 1px solid var(--hairline-color); border-radius: 12px; padding: 14px 16px; background: var(--body-bg); }
+  .card h3 { margin: 0 0 2px; font-size: 14px; color: var(--body-fg); background: none; padding: 0; text-transform: none; font-weight: 600; }
+  .card .sub { font-size: 12.5px; color: var(--body-quiet-color); margin-bottom: 8px; }
+  .chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart .bar { fill: var(--bar); }
+  .chart .hit { fill: transparent; cursor: default; }
+  .chart .hit:hover + .bar, .chart g:hover .bar { opacity: .75; }
+  .chart .grid { stroke: var(--hairline-color); stroke-width: 1; }
+  .chart .axis { fill: var(--body-quiet-color); font-size: 10.5px; }
+  .hbar { display: grid; grid-template-columns: 190px 1fr 70px; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  .hbar .track { background: var(--darkened-bg); border-radius: 4px; height: 14px; }
+  .hbar .fill { background: var(--bar); height: 14px; border-radius: 4px; }
+  .hbar .n { text-align: right; font-variant-numeric: tabular-nums; }
+  details { margin-top: 8px; font-size: 12.5px; }
+  details table { margin-top: 6px; width: 100%; }
+  .tip { position: fixed; pointer-events: none; background: var(--body-fg); color: var(--body-bg); padding: 5px 8px;
+         border-radius: 6px; font-size: 12px; white-space: nowrap; display: none; z-index: 1000; }
+  .two { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 12px; }
+  table.list { width: 100%; }
+</style>{% endblock %}
+
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Statistics</div>{% endblock %}
+
+{% block content %}
+<div class="st">
+<p class="muted">Updated {{ generated_at|date:"Y-m-d H:i" }} UTC · "Today" = {{ today|date:"Y-m-d" }} (UTC) · Reload the page to refresh.</p>
+
+<h2>Users</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">Accounts</div><div class="v">{{ tiles.users }}</div><div class="s">+{{ tiles.users_today }} today · +{{ tiles.users_7d }} in 7 days</div></div>
+  <div class="tile"><div class="k">Active today</div><div class="v">{{ tiles.dau }}</div><div class="s">used the app at least once</div></div>
+  <div class="tile"><div class="k">Active in 7 / 30 days</div><div class="v">{{ tiles.wau }} / {{ tiles.mau }}</div><div class="s">stickiness (today ÷ 30 days): {{ tiles.stickiness }}%</div></div>
+  <div class="tile"><div class="k">Logins today</div><div class="v">{{ tiles.logins_today }}</div>
+    <div class="s">{{ tiles.login_users_today }} people ·
+      {% for m, n in tiles.by_method.items %}{{ m }} {{ n }}{% if not forloop.last %}, {% endif %}{% empty %}none yet{% endfor %}</div></div>
+</div>
+
+<h2>Telegram bot</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">Reached the bot</div><div class="v">{{ tiles.subs }}</div><div class="s">+{{ tiles.subs_today }} today · +{{ tiles.subs_7d }} in 7 days</div></div>
+  <div class="tile"><div class="k">…and created an account</div><div class="v">{{ tiles.subs_with_account }}</div><div class="s">conversion {{ tiles.conversion }}%</div></div>
+  <div class="tile"><div class="k">Mailing list (can message)</div><div class="v">{{ tiles.can_message }}</div><div class="s">{{ tiles.blocked }} blocked the bot · <a href="{% url 'admin:tgauth_botsubscriber_changelist' %}">open list / export</a></div></div>
+  <div class="tile"><div class="k">Site sign-ups, 30 days</div><div class="v">{{ tiles.signups_done_site_30d }} / {{ tiles.signups_started_30d }}</div><div class="s">finished / started (Telegram step): {{ tiles.signup_completion }}%</div></div>
+</div>
+
+<h2>Habits</h2>
+<div class="tiles">
+  <div class="tile"><div class="k">Active habits</div><div class="v">{{ tiles.habits }}</div><div class="s">{{ tiles.habit_users }} people have at least one</div></div>
+  <div class="tile"><div class="k">Check-ins today</div><div class="v">{{ tiles.checkins_today }}</div><div class="s">habits marked done</div></div>
+</div>
+
+<h2>Last 30 days</h2>
+<div class="charts">
+{% for c in charts %}
+  <div class="card chart" data-unit="{{ c.unit }}">
+    <h3>{{ c.title }}</h3>
+    <div class="sub">{{ c.total }} in 30 days · today {% with c.points|last as p %}{{ p.value }}{% endwith %}</div>
+    <svg viewBox="0 0 600 150" role="img" aria-label="{{ c.title }}, last 30 days">
+      <line class="grid" x1="0" x2="600" y1="10" y2="10"/>
+      <line class="grid" x1="0" x2="600" y1="130" y2="130"/>
+      <text class="axis" x="0" y="7">{{ c.max }}</text>
+      {% for p in c.points %}{% widthratio p.value c.max 120 as h %}
+      <g data-date="{{ p.date|date:'D, d M' }}" data-value="{{ p.value }}">
+        <rect class="hit" x="{% widthratio forloop.counter0 1 20 %}" y="0" width="20" height="130"/>
+        <rect class="bar" x="{% widthratio forloop.counter0 1 20 %}" dx="2" y="{{ 130|add:0 }}" width="16" height="0" rx="2" data-h="{{ h }}"/>
+      </g>{% endfor %}
+      <text class="axis" x="0" y="146">{{ c.points.0.date|date:"d M" }}</text>
+      <text class="axis" x="600" y="146" text-anchor="end">today</text>
+    </svg>
+    <details><summary>Table</summary><table>{% for p in c.points reversed %}<tr><td>{{ p.date|date:"D, d M" }}</td><td style="text-align:right">{{ p.value }}</td></tr>{% endfor %}</table></details>
+  </div>
+{% endfor %}
+</div>
+
+<div class="two">
+  <div class="card">
+    <h3>How often people use it</h3>
+    <div class="sub">Days active in the last 30 days, {{ freq_users }} active people</div>
+    {% for b in frequency %}{% widthratio b.value freq_max 100 as w %}
+    <div class="hbar"><span>{{ b.label }}</span><div class="track"><div class="fill" style="width:{{ w }}%"></div></div><span class="n">{{ b.value }}</span></div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <h3>Funnel</h3>
+    <div class="sub">From reaching the bot to using the app (all time; last step = 7 days)</div>
+    {% for f in funnel %}
+    <div class="hbar"><span>{{ f.label }}</span><div class="track"><div class="fill" style="width:{{ f.pct }}%"></div></div><span class="n">{{ f.value }} · {{ f.pct }}%</span></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="two" style="margin-top:12px">
+  <div class="card">
+    <h3>Newest accounts</h3>
+    <table class="list"><thead><tr><th>Username</th><th>Telegram</th><th>Joined (UTC)</th></tr></thead><tbody>
+    {% for u in recent_users %}<tr><td><a href="{% url 'admin:auth_user_change' u.pk %}">{{ u.username }}</a></td>
+      <td>{% if u.telegram %}{% if u.telegram.telegram_username %}@{{ u.telegram.telegram_username }}{% else %}{{ u.telegram.telegram_id }}{% endif %}{% else %}—{% endif %}</td>
+      <td>{{ u.date_joined|date:"Y-m-d H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="3" class="muted">No accounts yet</td></tr>{% endfor %}</tbody></table>
+  </div>
+  <div class="card">
+    <h3>Newest bot visitors</h3>
+    <table class="list"><thead><tr><th>Telegram</th><th>Name</th><th>Account</th><th>First seen (UTC)</th></tr></thead><tbody>
+    {% for s in recent_subs %}<tr><td>{{ s }}</td><td>{{ s.first_name }}</td><td>{{ s.user.username|default:"—" }}</td><td>{{ s.first_seen|date:"Y-m-d H:i" }}</td></tr>
+    {% empty %}<tr><td colspan="4" class="muted">No visitors yet</td></tr>{% endfor %}</tbody></table>
+  </div>
+</div>
+</div>
+
+<div class="tip" id="tip"></div>
+<script>
+  // bars: grow from the baseline to their height; tooltip on hover
+  document.querySelectorAll(".chart .bar").forEach(function (b) {
+    var h = +b.dataset.h; b.setAttribute("y", 130 - h); b.setAttribute("height", Math.max(h, 0));
+    b.setAttribute("x", +b.getAttribute("x") + 2);
+  });
+  var tip = document.getElementById("tip");
+  document.querySelectorAll(".chart g").forEach(function (g) {
+    var unit = g.closest(".chart").dataset.unit;
+    g.addEventListener("mousemove", function (e) {
+      tip.textContent = g.dataset.date + " — " + g.dataset.value + " " + unit;
+      tip.style.display = "block"; tip.style.left = (e.clientX + 12) + "px"; tip.style.top = (e.clientY - 30) + "px";
+    });
+    g.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+  });
+</script>
+{% endblock %}

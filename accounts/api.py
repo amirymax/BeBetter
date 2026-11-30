@@ -8,6 +8,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+from analytics.models import LoginEvent
+from analytics.tracking import record_login
 from django.utils.translation import gettext as _
 
 def normalize_username(value) -> str:
@@ -87,6 +90,7 @@ def login(request):
     )
     if user is None:
         return Response({"detail": _("Wrong username or password.")}, status=status.HTTP_400_BAD_REQUEST)
+    record_login(user, LoginEvent.PASSWORD)
     return _auth_response(user)
 
 

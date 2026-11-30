@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone, translation
 from django.utils.translation import gettext_lazy as _
 
-from .models import TelegramLink, Verification
+from .models import BotSubscriber, TelegramLink, Verification
 from .telegram import open_app_button, send_message
 
 MSG = {
@@ -38,6 +38,11 @@ def _say(chat_id, name, lang, with_app_button=False, **kw):
 
 
 def handle_update(update: dict):
+    member = update.get("my_chat_member")
+    if member:  # user blocked / unblocked the bot
+        handle_member_change(member)
+        return
+
     message = update.get("message") or {}
     text = (message.get("text") or "").strip()
     sender = message.get("from") or {}
@@ -46,6 +51,7 @@ def handle_update(update: dict):
         return
 
     chat_id = chat["id"]
+    BotSubscriber.touch(sender, source=BotSubscriber.SOURCE_BOT, started=True)  # mailing list
     parts = text.split(maxsplit=1)
     if parts[0].split("@")[0] != "/start" or len(parts) == 1:
         _say(chat_id, "welcome", sender.get("language_code"), with_app_button=True)
@@ -95,3 +101,15 @@ def handle_start(chat_id: int, sender: dict, key: str):
         v.status, v.verified_at = Verification.VERIFIED, timezone.now()
         v.save()
         _say(chat_id, "reset_ok", lang)
+
+
+def handle_member_change(member: dict):
+    if (member.get("chat") or {}).get("type") != "private":
+        return
+    tg_user = member.get("from") or {}
+    status = (member.get("new_chat_member") or {}).get("status")
+    if status == "kicked":
+        BotSubscriber.touch(tg_user, source=BotSubscriber.SOURCE_BOT, started=False)
+        BotSubscriber.objects.filter(telegram_id=tg_user.get("id")).update(blocked=True)
+    elif status == "member":
+        BotSubscriber.touch(tg_user, source=BotSubscriber.SOURCE_BOT, started=True)

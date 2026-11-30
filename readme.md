@@ -54,6 +54,7 @@ Runs on one Ubuntu VPS, no Docker. Files in `deploy/`:
 - `bebetter-api.service`, `bebetter-web.service`: systemd units, running as the `bebetter` user.
 - `deploy.sh`: installed as `/usr/local/bin/bebetter-deploy`. It pulls `main`, installs dependencies, migrates and builds, then restarts the service. The frontend is rolled back if it doesn't come up.
 - `nginx-cloudflare-realip.conf` (in `/etc/nginx/conf.d/`): real visitor IPs behind Cloudflare. Refresh if Cloudflare changes its ranges (https://www.cloudflare.com/ips/).
+- Admin: `/admin/` (staff accounts). Statistics dashboard: `/admin/stats/`. Mailing list: Admin → Bot subscribers (CSV export action).
 - Postgres 18 (apt) database `bebetter`. Secrets are in `/srv/bebetter/backend/.env` on the server only.
 
 Auto-deploy: a push to `main` runs the GitHub Actions `deploy` job. It connects over SSH as `bebetter` with a key that can only run `bebetter-deploy backend` (or `frontend` for the frontend repo).

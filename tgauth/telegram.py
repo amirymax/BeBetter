@@ -1,6 +1,7 @@
 """Minimal Telegram Bot API client (no extra dependencies)."""
 import json
 import logging
+import urllib.error
 import urllib.request
 
 from django.conf import settings
@@ -21,6 +22,11 @@ def call(method: str, **params):
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.load(resp)
+    except urllib.error.HTTPError as exc:  # Telegram answered with an error (e.g. 403: bot blocked)
+        try:
+            return json.load(exc)
+        except Exception:
+            return {"ok": False, "error_code": exc.code}
     except Exception:  # never let a Telegram hiccup break our request
         log.exception("Telegram %s failed", method)
         return None
@@ -30,7 +36,12 @@ def send_message(chat_id: int, text: str, reply_markup: dict | None = None):
     params = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
     if reply_markup:
         params["reply_markup"] = reply_markup
-    return call("sendMessage", **params)
+    res = call("sendMessage", **params)
+    if res and res.get("error_code") == 403:  # user blocked the bot or deleted their account
+        from .models import BotSubscriber
+
+        BotSubscriber.objects.filter(telegram_id=chat_id).update(blocked=True)
+    return res
 
 
 def open_app_button(text: str) -> dict:

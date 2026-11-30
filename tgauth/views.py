@@ -19,10 +19,12 @@ from rest_framework.response import Response
 
 from accounts.api import RegisterSerializer, UserSerializer, _check_password, normalize_username
 from accounts.models import UserProfile
+from analytics.models import LoginEvent
+from analytics.tracking import record_login
 
 from . import initdata
 from .bot import handle_update
-from .models import TelegramLink, Verification
+from .models import BotSubscriber, TelegramLink, Verification
 from .telegram import deep_link
 from .throttles import RealIPScopedThrottle
 from django.utils.translation import get_language_from_request
@@ -129,6 +131,7 @@ def password_reset_confirm(request):
         Token.objects.filter(user=user).delete()  # log out everywhere
         v.status = Verification.USED
         v.save()
+    record_login(user, LoginEvent.RESET)
     return Response(_auth_payload(user))
 
 
@@ -177,6 +180,8 @@ def _complete_signup(v: Verification) -> dict:
         return {"status": v.status, "reason": v.reason}
     v.status, v.user, v.password_hash = Verification.USED, user, ""
     v.save()
+    BotSubscriber.objects.filter(telegram_id=v.telegram_id).update(user=user)
+    record_login(user, LoginEvent.SIGNUP_SITE)
     return {"status": "verified", **_auth_payload(user)}
 
 
@@ -219,11 +224,15 @@ def miniapp_auth(request):
                         status=status.HTTP_401_UNAUTHORIZED)
 
     tg = data["user"]
+    subscriber = BotSubscriber.touch(tg, source=BotSubscriber.SOURCE_MINIAPP, started=False)
     link = TelegramLink.objects.filter(telegram_id=tg["id"]).select_related("user").first()
     if link:
         if tg.get("username", "") != link.telegram_username:
             link.telegram_username = tg.get("username", "")
             link.save(update_fields=["telegram_username"])
+        if subscriber and subscriber.user_id != link.user_id:
+            BotSubscriber.objects.filter(pk=subscriber.pk).update(user=link.user)
+        record_login(link.user, LoginEvent.MINIAPP)
         return Response({"status": "ok", **_auth_payload(link.user)})
 
     signup = request.data.get("signup")
@@ -247,6 +256,8 @@ def miniapp_auth(request):
     except IntegrityError:
         return Response({"detail": _("This Telegram account or username is already in use.")},
                         status=status.HTTP_400_BAD_REQUEST)
+    BotSubscriber.objects.filter(telegram_id=tg["id"]).update(user=user)
+    record_login(user, LoginEvent.SIGNUP_MINIAPP)
     return Response({"status": "ok", **_auth_payload(user)}, status=status.HTTP_201_CREATED)
 
 
