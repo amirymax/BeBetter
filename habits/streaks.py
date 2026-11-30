@@ -56,9 +56,9 @@ def completion_rate(habit, done_dates: set, today: date, start: date, window_day
 
 
 def history(habit, done_dates: set, today: date, start: date, days: int = 183):
-    """Per-day list for the heatmap, oldest first."""
-    first = max(start, today - timedelta(days=days - 1))
+    """Per-day list for the heatmap, oldest first. Always `days` long; days before `start` are not due."""
+    first = today - timedelta(days=days - 1)
     return [
-        {"date": day.isoformat(), "done": day in done_dates, "due": habit.is_due(day)}
+        {"date": day.isoformat(), "done": day in done_dates, "due": day >= start and habit.is_due(day)}
         for day in _days(first, today)
     ]

@@ -203,4 +203,5 @@ def test_stats(api):
     assert res.data["current_streak"] == 3
     assert res.data["best_streak"] == 3
     assert res.data["completion_rate_30d"] == round(3 / 9, 4)  # 9 past days, today not done yet
-    assert len(res.data["history"]) == 10
+    assert len(res.data["history"]) == 183
+    assert sum(r["due"] for r in res.data["history"]) == 10

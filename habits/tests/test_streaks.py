@@ -55,7 +55,8 @@ def test_completion_rate_no_due_days():
 
 def test_history_range_and_flags():
     habit = Habit(schedule_type=Habit.SCHEDULE_WEEKDAYS, weekdays=[6])
-    rows = streaks.history(habit, days_ago(0), TODAY, TODAY - timedelta(days=6))
-    assert len(rows) == 7
+    rows = streaks.history(habit, days_ago(0, 7), TODAY, TODAY - timedelta(days=6))
+    assert len(rows) == 183
     assert rows[-1] == {"date": "2026-11-29", "done": True, "due": True}
-    assert rows[0]["due"] is False
+    assert rows[-8] == {"date": "2026-11-22", "done": True, "due": False}  # Sunday, but before start
+    assert rows[-2]["due"] is False  # Saturday, not scheduled
