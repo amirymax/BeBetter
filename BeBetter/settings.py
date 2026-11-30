@@ -153,6 +153,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "tg_start": os.environ.get("THROTTLE_TG_START", "10/hour"),  # sign-up / reset starts per IP
+        "miniapp": os.environ.get("THROTTLE_MINIAPP", "60/hour"),  # Mini App logins per IP
     },
 }
 

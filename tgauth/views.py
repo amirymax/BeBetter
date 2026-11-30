@@ -20,6 +20,7 @@ from rest_framework.response import Response
 from accounts.api import RegisterSerializer, UserSerializer, _check_password, normalize_username
 from accounts.models import UserProfile
 
+from . import initdata
 from .bot import handle_update
 from .models import TelegramLink, Verification
 from .telegram import deep_link
@@ -197,3 +198,56 @@ def webhook(request):
     except Exception:
         log.exception("Telegram update failed")  # answer 200 anyway, or Telegram retries forever
     return HttpResponse("ok")
+
+
+# --- Telegram Mini App ------------------------------------------------------
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([RealIPScopedThrottle])
+def miniapp_auth(request):
+    """
+    Called by the frontend when it runs inside Telegram, with Telegram.WebApp.initData.
+    - Telegram linked to an account  -> {status: "ok", token, user}
+    - not linked, no `signup` given   -> {status: "needs_signup", telegram: {first_name, username}}
+    - not linked, `signup` given      -> creates the account (Telegram already proven) -> 201 {status: "ok", token, user}
+    """
+    try:
+        data = initdata.validate(str(request.data.get("init_data", "")), settings.TELEGRAM_BOT_TOKEN)
+    except initdata.InvalidInitData:
+        return Response({"detail": _("Telegram login data is invalid or expired. Reopen the app.")},
+                        status=status.HTTP_401_UNAUTHORIZED)
+
+    tg = data["user"]
+    link = TelegramLink.objects.filter(telegram_id=tg["id"]).select_related("user").first()
+    if link:
+        if tg.get("username", "") != link.telegram_username:
+            link.telegram_username = tg.get("username", "")
+            link.save(update_fields=["telegram_username"])
+        return Response({"status": "ok", **_auth_payload(link.user)})
+
+    signup = request.data.get("signup")
+    if not signup:
+        return Response({
+            "status": "needs_signup",
+            "telegram": {"first_name": tg.get("first_name", ""), "username": tg.get("username", "")},
+        })
+
+    form = RegisterSerializer(data=signup)
+    form.is_valid(raise_exception=True)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=form.validated_data["username"],
+                first_name=form.validated_data["first_name"],
+                password=form.validated_data["password"],
+            )
+            UserProfile.objects.create(user=user)
+            TelegramLink.objects.create(user=user, telegram_id=tg["id"], telegram_username=tg.get("username", ""))
+    except IntegrityError:
+        return Response({"detail": _("This Telegram account or username is already in use.")},
+                        status=status.HTTP_400_BAD_REQUEST)
+    return Response({"status": "ok", **_auth_payload(user)}, status=status.HTTP_201_CREATED)
+
+
+miniapp_auth.cls.throttle_scope = "miniapp"

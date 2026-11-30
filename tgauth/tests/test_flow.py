@@ -27,7 +27,7 @@ def setup(settings):
 def sent():
     """Captures bot messages instead of calling Telegram."""
     messages = []
-    with mock.patch("tgauth.bot.send_message", side_effect=lambda chat, text: messages.append((chat, text))):
+    with mock.patch("tgauth.bot.send_message", side_effect=lambda chat, text, markup=None: messages.append((chat, text))):
         yield messages
 
 
@@ -203,6 +203,7 @@ def test_reset_window_expires(sent):
 def test_starts_are_throttled_per_ip():
     from rest_framework.settings import api_settings
     from tgauth.throttles import RealIPScopedThrottle
+    original = RealIPScopedThrottle.THROTTLE_RATES
     api_settings.reload()
     RealIPScopedThrottle.THROTTLE_RATES = api_settings.DEFAULT_THROTTLE_RATES
     try:
@@ -212,8 +213,8 @@ def test_starts_are_throttled_per_ip():
         assert client.post("/api/auth/password-reset/", {"username": "x"}, format="json", HTTP_X_REAL_IP="1.1.1.1").status_code == 429
         assert client.post("/api/auth/password-reset/", {"username": "x"}, format="json", HTTP_X_REAL_IP="2.2.2.2").status_code == 202
     finally:
+        RealIPScopedThrottle.THROTTLE_RATES = original  # still inside override_settings here
         api_settings.reload()
-        RealIPScopedThrottle.THROTTLE_RATES = api_settings.DEFAULT_THROTTLE_RATES
 
 
 # --- usernames are case-insensitive -----------------------------------------

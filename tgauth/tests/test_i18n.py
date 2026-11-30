@@ -32,7 +32,7 @@ def test_api_errors_follow_accept_language():
 
 def test_bot_answers_in_site_language():
     sent = []
-    with mock.patch("tgauth.bot.send_message", side_effect=lambda chat, text: sent.append(text)):
+    with mock.patch("tgauth.bot.send_message", side_effect=lambda chat, text, markup=None: sent.append(text)):
         client = APIClient()
         key = client.post("/api/auth/register/", {"username": "ali", "password": PASSWORD}, format="json",
                           HTTP_ACCEPT_LANGUAGE="ru").data["key"]

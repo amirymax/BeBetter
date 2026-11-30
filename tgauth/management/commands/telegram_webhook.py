@@ -5,7 +5,7 @@ from tgauth.telegram import call
 
 
 class Command(BaseCommand):
-    help = "Point the Telegram bot's webhook at this site (idempotent)."
+    help = "Point the bot's webhook and menu button (Mini App) at this site (idempotent)."
 
     def add_arguments(self, parser):
         parser.add_argument("--url", default=f"{settings.SITE_URL}/api/telegram/webhook/")
@@ -23,3 +23,12 @@ class Command(BaseCommand):
         if not res or not res.get("ok"):
             raise CommandError(f"setWebhook failed: {res}")
         self.stdout.write(self.style.SUCCESS(f"Webhook set to {url}"))
+
+        # Menu button next to the message field opens the site as a Mini App.
+        res = call(
+            "setChatMenuButton",
+            menu_button={"type": "web_app", "text": "BeBetter", "web_app": {"url": f"{settings.SITE_URL}/"}},
+        )
+        if not res or not res.get("ok"):
+            raise CommandError(f"setChatMenuButton failed: {res}")
+        self.stdout.write(self.style.SUCCESS("Menu button set"))

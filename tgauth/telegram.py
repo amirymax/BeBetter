@@ -26,8 +26,16 @@ def call(method: str, **params):
         return None
 
 
-def send_message(chat_id: int, text: str):
-    return call("sendMessage", chat_id=chat_id, text=text, disable_web_page_preview=True)
+def send_message(chat_id: int, text: str, reply_markup: dict | None = None):
+    params = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if reply_markup:
+        params["reply_markup"] = reply_markup
+    return call("sendMessage", **params)
+
+
+def open_app_button(text: str) -> dict:
+    """Inline button that opens the site as a Mini App inside Telegram."""
+    return {"inline_keyboard": [[{"text": text, "web_app": {"url": f"{settings.SITE_URL}/"}}]]}
 
 
 def deep_link(key: str) -> str:

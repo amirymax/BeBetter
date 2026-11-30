@@ -29,6 +29,7 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | GET | `/api/auth/telegram/{key}/` | | `{purpose, status, reason, expires_at}`; status `pending\|verified\|rejected\|expired\|used`. Verified sign-up → also `{token, user}` (once) |
 | POST | `/api/auth/password-reset/` | `username` | 202 `{key, telegram_url, bot_username, expires_at}` (same answer for unknown usernames) |
 | POST | `/api/auth/password-reset/confirm/` | `key, password` | `{token, user}` (after the bot confirmed; logs out other sessions) |
+| POST | `/api/auth/telegram/miniapp/` | `init_data` (Telegram.WebApp.initData), optional `signup: {first_name, username, password}` | linked → `{status:"ok", token, user}`; not linked → `{status:"needs_signup", telegram:{first_name, username}}`; with `signup` → 201 `{status:"ok", token, user}`; bad data → 401 |
 | POST | `/api/auth/login/` | `username, password` | `{token, user}` |
 | POST | `/api/auth/logout/` | | 204 |
 | GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password` | `User` (`id, username, first_name, telegram_username`) |

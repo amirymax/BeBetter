@@ -5,11 +5,12 @@ from django.utils import timezone, translation
 from django.utils.translation import gettext_lazy as _
 
 from .models import TelegramLink, Verification
-from .telegram import send_message
+from .telegram import open_app_button, send_message
 
 MSG = {
-    "welcome": _("👋 Hi! I'm the BeBetter bot. I confirm sign-ups and password resets for {site}.\n"
-                 "Start from the website and it will send you here."),
+    "welcome": _("👋 Hi! I'm the BeBetter bot — your habit tracker.\n"
+                 "Tap “Open BeBetter” to use the app right here in Telegram, or go to {site}."),
+    "open_app": _("Open BeBetter"),
     "invalid": _("⚠️ This link is invalid or was already used. Please start again on {site}."),
     "expired": _("⌛ This link has expired. Please start again on {site}."),
     "signup_ok": _("✅ Telegram confirmed! Go back to {site} — your account is being created."),
@@ -29,10 +30,11 @@ def _lang(code: str | None) -> str:
     return "ru" if code.startswith("ru") else "en"
 
 
-def _say(chat_id, name, lang, **kw):
+def _say(chat_id, name, lang, with_app_button=False, **kw):
     with translation.override(_lang(lang)):
         text = str(MSG[name]).format(site=settings.SITE_URL.removeprefix("https://"), **kw)
-    send_message(chat_id, text)
+        markup = open_app_button(str(MSG["open_app"])) if with_app_button else None
+    send_message(chat_id, text, markup)
 
 
 def handle_update(update: dict):
@@ -46,7 +48,7 @@ def handle_update(update: dict):
     chat_id = chat["id"]
     parts = text.split(maxsplit=1)
     if parts[0].split("@")[0] != "/start" or len(parts) == 1:
-        _say(chat_id, "welcome", sender.get("language_code"))
+        _say(chat_id, "welcome", sender.get("language_code"), with_app_button=True)
         return
 
     handle_start(chat_id, sender, parts[1].strip())
