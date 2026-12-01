@@ -1,7 +1,7 @@
 {% extends "admin/index.html" %}
 {% block content %}
 <div style="margin:0 0 20px">
-  <a href="{% url 'admin-stats' %}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:var(--button-bg);color:var(--button-fg);font-weight:600;font-size:15px">📊 Statistics dashboard</a>
+  <a href="{% url 'admin-panel' %}" style="display:inline-block;padding:12px 18px;border-radius:10px;background:var(--button-bg);color:var(--button-fg);font-weight:600;font-size:15px">📊 Open the BeBetter panel</a>
 </div>
 {{ block.super }}
 {% endblock %}

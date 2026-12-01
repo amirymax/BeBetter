@@ -1,16 +1,21 @@
 from django.contrib import admin
 from django.urls import path, include
+from django.views.generic import RedirectView
 
-from analytics.views import stats_view
+from analytics import views as panel
 
 admin.site.site_header = "BeBetter admin"
 admin.site.site_title = "BeBetter admin"
 admin.site.index_template = "analytics/admin_index.html"
 
 urlpatterns = [
-    path('admin/stats/', stats_view, name='admin-stats'),
+    path('admin/panel/', panel.panel_page, name='admin-panel'),
+    path('admin/panel/api/<slug:section>/', panel.panel_api, name='admin-panel-api'),
+    path('admin/panel/subscribers.csv', panel.subscribers_export, name='admin-panel-subscribers-csv'),
+    path('admin/stats/', RedirectView.as_view(pattern_name='admin-panel')),  # the old dashboard
     path('admin/', admin.site.urls),
     path('api/', include('tgauth.urls')),  # register, password reset, Telegram webhook
+    path('api/', include('analytics.urls')),  # page-view beacon
     path('api/auth/', include('accounts.api_urls')),
     path('api/', include('habits.urls')),
     path('', include('accounts.urls')),

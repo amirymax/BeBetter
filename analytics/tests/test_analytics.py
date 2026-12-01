@@ -1,4 +1,5 @@
 import time
+from datetime import timedelta
 from unittest import mock
 
 import pytest
@@ -8,7 +9,7 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from analytics.models import LoginEvent, UserActivity
+from analytics.models import LoginEvent, PageView, UserActivity, Visitor
 from habits.models import Habit, HabitLog
 from tgauth import initdata
 from tgauth.models import BotSubscriber, TelegramLink
@@ -77,25 +78,90 @@ def test_send_message_403_marks_blocked():
     assert BotSubscriber.objects.get(telegram_id=9).blocked
 
 
-def test_stats_page_staff_only_and_renders(client):
-    assert client.get("/admin/stats/").status_code == 302  # to login
+def test_panel_is_staff_only(client):
+    assert client.get("/admin/panel/").status_code == 302  # to login
+    assert client.get("/admin/panel/api/summary/").status_code == 302
     User.objects.create_user(username="plain", password=PASSWORD)
     client.login(username="plain", password=PASSWORD)
-    assert client.get("/admin/stats/").status_code == 302
+    assert client.get("/admin/panel/").status_code == 302
+    assert client.get("/admin/panel/subscribers.csv").status_code == 302
 
-    admin = User.objects.create_superuser(username="boss", password=PASSWORD)
+
+def _fill():
+    admin = User.objects.create_superuser(username="boss", password=PASSWORD, first_name="Amiri")
+    new = User.objects.create_user(username="newbie", password=PASSWORD)
+    TelegramLink.objects.create(user=new, telegram_id=5, telegram_username="nb")
+    LoginEvent.objects.create(user=new, method=LoginEvent.SIGNUP_SITE)
     h = Habit.objects.create(user=admin, name="Read")
     HabitLog.objects.create(habit=h, date=timezone.localdate())
     UserActivity.objects.create(user=admin, date=timezone.localdate())
     BotSubscriber.objects.create(telegram_id=1, source="bot", started=True, user=admin)
-    BotSubscriber.objects.create(telegram_id=2, source="bot", started=True)
+    BotSubscriber.objects.create(telegram_id=2, source="miniapp", username="lurker")
+    v = Visitor.objects.create(visitor_id="v-11111111", referrer="google.com", device="mobile", user=new)
+    PageView.objects.create(visitor=v, path="/")
+    Visitor.objects.filter(pk=v.pk).update(first_seen=new.date_joined - timedelta(minutes=5))  # came, then signed up
+    Visitor.objects.create(visitor_id="v-22222222", in_telegram=True)
+    return admin
+
+
+def test_panel_endpoints(client):
+    _fill()
     client.login(username="boss", password=PASSWORD)
-    res = client.get("/admin/stats/")
-    assert res.status_code == 200
-    html = res.content.decode()
-    for text in ("Daily active users", "Reached the bot", "conversion 50%", "Check-ins today", "How often people use it"):
-        assert text in html
-    assert "Statistics dashboard" in client.get("/admin/").content.decode()
+    assert "Amiri" in client.get("/admin/panel/").content.decode()
+    assert "BeBetter panel" in client.get("/admin/").content.decode()
+    assert client.get("/admin/stats/")["Location"] == "/admin/panel/"
+
+    s = client.get("/admin/panel/api/summary/?tz=Asia/Tashkent").json()
+    assert s["timezone"] == "Asia/Tashkent"
+    assert s["users"]["total"] == 2 and s["users"]["habits"] == 1 and s["bot"]["total"] == 2
+    assert s["signups"]["value"] == 2 and s["visitors"]["value"] == 1 and s["bot"]["can_message"] == 1
+    assert {r["label"]: r["pct"] for r in s["rings"]}["Bot → account"] == 50
+    assert s["bars"]["series"][0]["data"][-1] == 1 and len(s["bars"]["keys"]) == 14
+
+    for period in ("today", "7d", "30d", "all"):
+        a = client.get(f"/admin/panel/api/analytics/?period={period}&tz=bad/zone").json()
+        assert a["kpis"]["signups"]["value"] == 2 and a["kpis"]["visitors"]["value"] == 1
+        assert a["kpis"]["site_conversion"] == {"value": 50, "part": 1, "whole": 2}
+        assert [f["value"] for f in a["funnel"]] == [2, 2, 2, 1, 0]
+        assert {c["label"]: c["accounts"] for c in a["channels"]}["Website (Telegram confirmation)"] == 1
+        assert {x["label"] for x in a["sources"]} == {"google.com", "Telegram Mini App"}
+        assert all(len(c["data"]) == len(a["keys"]) for c in a["charts"]["growth"])
+    assert a["retention"][-1]["size"] == 2
+
+    u = client.get("/admin/panel/api/users/?filter=no_habits").json()
+    assert [x["username"] for x in u["items"]] == ["newbie"] and u["items"][0]["telegram"] == "nb"
+    assert u["counts"] == {"all": 2, "active7": 1, "inactive": 1, "no_habits": 1, "no_telegram": 1, "staff": 1}
+    assert client.get("/admin/panel/api/users/?q=5").json()["total"] == 1
+    assert client.get("/admin/panel/api/users/?sort=active&page=9").json()["items"][0]["username"] == "boss"
+
+    b = client.get("/admin/panel/api/subscribers/?filter=no_account").json()
+    assert [x["username"] for x in b["items"]] == ["lurker"] and b["counts"]["can_message"] == 1
+    csv = client.get("/admin/panel/subscribers.csv?filter=no_account").content.decode("utf-8-sig")
+    assert "lurker" in csv and csv.count("\n") == 2
+    assert client.get("/admin/panel/api/nope/").status_code == 404
+
+
+def test_page_view_beacon():
+    c = APIClient(HTTP_USER_AGENT="Mozilla/5.0 (iPhone)")
+    body = {"vid": "abcdef12-3456", "path": "/login?x=1", "ref": "https://t.me/somechannel", "utm": "ad1"}
+    assert c.post("/api/track/visit/", body, format="json").status_code == 204
+    c.post("/api/track/visit/", body, format="json")  # double fire: counted once
+    v = Visitor.objects.get()
+    assert (v.landing_path, v.referrer, v.utm_source, v.device, v.user) == ("/login", "t.me", "ad1", "mobile", None)
+    assert PageView.objects.count() == 1
+
+    user = User.objects.create_user(username="ali", password=PASSWORD)
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {Token.objects.create(user=user).key}")
+    c.post("/api/track/visit/", {**body, "path": "/app"}, format="json")
+    assert Visitor.objects.get().user == user and PageView.objects.count() == 2
+
+    c.credentials(HTTP_AUTHORIZATION="Bearer stale")
+    assert c.post("/api/track/visit/", {**body, "path": "/x"}, format="json").status_code == 204
+    assert APIClient().post("/api/track/visit/", {"vid": "bad id!"}, format="json").status_code == 204
+    APIClient(HTTP_USER_AGENT="Googlebot").post("/api/track/visit/", {"vid": "zzzzzzzz9"}, format="json")
+    own = APIClient().post("/api/track/visit/", {"vid": "own-ref-1", "ref": "https://www.bebetter.site/x"}, format="json")
+    assert own.status_code == 204 and Visitor.objects.get(visitor_id="own-ref-1").referrer == ""
+    assert Visitor.objects.count() == 2
 
 
 def test_subscriber_csv_export(client):
