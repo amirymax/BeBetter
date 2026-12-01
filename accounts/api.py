@@ -1,6 +1,8 @@
 """JSON API for authentication and the current user (used by the new frontend)."""
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.db import transaction
+from django.db.models import Q
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers, status
@@ -100,6 +102,20 @@ def logout(request):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def _delete_account(user, unsubscribe):
+    """Deletes the account and everything linked to it (habits, logs, logins, Telegram link...).
+    The bot mailing-list entry stays unless `unsubscribe`; website visit records are always removed."""
+    from analytics.models import Visitor
+    from tgauth.models import BotSubscriber
+
+    with transaction.atomic():
+        if unsubscribe:
+            tg_id = getattr(getattr(user, "telegram", None), "telegram_id", None)
+            BotSubscriber.objects.filter(Q(user=user) | Q(telegram_id=tg_id)).delete()
+        Visitor.objects.filter(user=user).delete()
+        user.delete()
+
+
 @api_view(["GET", "PATCH", "DELETE"])
 def me(request):
     user = request.user
@@ -117,7 +133,7 @@ def me(request):
     elif request.method == "DELETE":
         if not user.check_password(request.data.get("password", "")):
             return Response({"password": [_("Wrong password.")]}, status=status.HTTP_400_BAD_REQUEST)
-        user.delete()
+        _delete_account(user, unsubscribe=request.data.get("unsubscribe") is True)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     return Response(UserSerializer(user).data)

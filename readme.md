@@ -32,7 +32,7 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | POST | `/api/auth/telegram/miniapp/` | `init_data` (Telegram.WebApp.initData), optional `signup: {first_name, username, password}` | linked → `{status:"ok", token, user}`; not linked → `{status:"needs_signup", telegram:{first_name, username}}`; with `signup` → 201 `{status:"ok", token, user}`; bad data → 401 |
 | POST | `/api/auth/login/` | `username, password` | `{token, user}` |
 | POST | `/api/auth/logout/` | | 204 |
-| GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password` | `User` (`id, username, first_name, telegram_username`) |
+| GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password, unsubscribe?` (true = also remove from the bot mailing list) | `User` (`id, username, first_name, telegram_username`) |
 | GET | `/api/habits/?archived=false\|true` | | `Habit[]` |
 | POST | `/api/habits/` | `name, emoji, color, schedule_type, weekdays` | `Habit` |
 | GET / PATCH / DELETE | `/api/habits/{id}/` | | `Habit` |

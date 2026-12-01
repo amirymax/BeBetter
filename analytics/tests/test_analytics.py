@@ -171,3 +171,20 @@ def test_subscriber_csv_export(client):
     res = client.post("/admin/tgauth/botsubscriber/", {"action": "export_csv", "_selected_action": [BotSubscriber.objects.get().pk]})
     assert res["Content-Type"].startswith("text/csv")
     assert "Ая" in res.content.decode("utf-8-sig")
+
+
+@pytest.mark.parametrize("unsubscribe", [False, True])
+def test_delete_account_optionally_leaves_mailing_list(unsubscribe):
+    user = User.objects.create_user(username="ali", password=PASSWORD)
+    TelegramLink.objects.create(user=user, telegram_id=77)
+    BotSubscriber.objects.create(telegram_id=77, source="bot", started=True, user=user)
+    BotSubscriber.objects.create(telegram_id=88, source="bot", started=True)  # someone else
+    Visitor.objects.create(visitor_id="v-ali-0001", user=user)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {Token.objects.create(user=user).key}")
+    assert c.delete("/api/auth/me/", {"password": PASSWORD, "unsubscribe": unsubscribe}, format="json").status_code == 204
+    assert not User.objects.exists() and not Visitor.objects.exists()
+    left = set(BotSubscriber.objects.values_list("telegram_id", flat=True))
+    assert left == ({88} if unsubscribe else {77, 88})
+    if not unsubscribe:
+        assert BotSubscriber.objects.get(telegram_id=77).user is None
