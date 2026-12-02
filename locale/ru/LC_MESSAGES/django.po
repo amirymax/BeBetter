@@ -7,23 +7,25 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-30 13:07+0000\n"
+"POT-Creation-Date: 2026-12-02 11:17+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || (n%100>=11 && n%100<=14)? 2 : 3);\n"
+"Plural-Forms: nplurals=4; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<12 || n%100>14) ? 1 : n%10==0 || (n%10>=5 && n%10<=9) || "
+"(n%100>=11 && n%100<=14)? 2 : 3);\n"
 
-#: accounts/api.py:47 accounts/api.py:68
+#: accounts/api.py:52 accounts/api.py:73
 msgid "This username is already taken."
 msgstr "Это имя пользователя уже занято."
 
-#: accounts/api.py:89
+#: accounts/api.py:94
 msgid "Wrong username or password."
 msgstr "Неверное имя пользователя или пароль."
 
-#: accounts/api.py:115
+#: accounts/api.py:135
 msgid "Wrong password."
 msgstr "Неверный пароль."
 
@@ -59,6 +61,49 @@ msgstr "Нельзя отметить день, который ещё не на�
 msgid "Can't log a day before the habit was created."
 msgstr "Нельзя отметить день до создания привычки."
 
+#: reminders/api.py:26
+msgid "Unknown time zone."
+msgstr "Неизвестный часовой пояс."
+
+#: reminders/api.py:33
+msgid "Must not be earlier than the start hour."
+msgstr "Не может быть раньше начального часа."
+
+#: reminders/sender.py:21
+msgid "🔕 Turn off reminders"
+msgstr "🔕 Выключить напоминания"
+
+#: reminders/sender.py:22
+msgid "🔔 Turn reminders on"
+msgstr "🔔 Включить напоминания"
+
+#: reminders/sender.py:26 tgauth/bot.py:13
+msgid "Open BeBetter"
+msgstr "Открыть BeBetter"
+
+#: reminders/sender.py:43
+#, python-brace-format
+msgid "🌙 The day is almost over — {n} habit is still waiting:"
+msgid_plural "🌙 The day is almost over — {n} habits are still waiting:"
+msgstr[0] "🌙 День почти закончился — осталась {n} привычка:"
+msgstr[1] "🌙 День почти закончился — остались {n} привычки:"
+msgstr[2] "🌙 День почти закончился — осталось {n} привычек:"
+msgstr[3] "🌙 День почти закончился — осталось {n} привычек:"
+
+#: reminders/sender.py:46
+#, python-brace-format
+msgid "⏰ Reminder: {n} habit left for today:"
+msgid_plural "⏰ Reminder: {n} habits left for today:"
+msgstr[0] "⏰ Напоминание: на сегодня осталась {n} привычка:"
+msgstr[1] "⏰ Напоминание: на сегодня остались {n} привычки:"
+msgstr[2] "⏰ Напоминание: на сегодня осталось {n} привычек:"
+msgstr[3] "⏰ Напоминание: на сегодня осталось {n} привычек:"
+
+#: reminders/sender.py:51
+#, python-brace-format
+msgid "…and {n} more"
+msgstr "…и ещё {n}"
+
 #: tgauth/bot.py:11
 #, python-brace-format
 msgid ""
@@ -66,11 +111,8 @@ msgid ""
 "Tap “Open BeBetter” to use the app right here in Telegram, or go to {site}."
 msgstr ""
 "👋 Привет! Я бот BeBetter — ваш трекер привычек.\n"
-"Нажмите «Открыть BeBetter», чтобы пользоваться приложением прямо в Telegram, или зайдите на {site}."
-
-#: tgauth/bot.py:13
-msgid "Open BeBetter"
-msgstr "Открыть BeBetter"
+"Нажмите «Открыть BeBetter», чтобы пользоваться приложением прямо в Telegram, "
+"или зайдите на {site}."
 
 #: tgauth/bot.py:14
 #, python-brace-format
@@ -98,8 +140,8 @@ msgid ""
 "Forgot the password? Use “Forgot password” on {site}."
 msgstr ""
 "⚠️ Этот Telegram уже привязан к аккаунту BeBetter (@{username}). К одному "
-"Telegram можно привязать только один аккаунт. Забыли пароль? Нажмите «Забыли"
-" пароль?» на {site}."
+"Telegram можно привязать только один аккаунт. Забыли пароль? Нажмите «Забыли "
+"пароль?» на {site}."
 
 #: tgauth/bot.py:20
 #, python-brace-format
@@ -117,36 +159,64 @@ msgstr ""
 #: tgauth/bot.py:22
 #, python-brace-format
 msgid ""
-"⚠️ Someone tried to reset the password of your BeBetter account "
-"(@{username}) from another Telegram account. It was blocked. If it was you, "
-"use the Telegram account linked to BeBetter."
+"⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
+"from another Telegram account. It was blocked. If it was you, use the "
+"Telegram account linked to BeBetter."
 msgstr ""
 "⚠️ Кто-то пытался сбросить пароль вашего аккаунта BeBetter (@{username}) с "
 "другого Telegram. Попытка заблокирована. Если это были вы, используйте "
 "Telegram, привязанный к BeBetter."
 
-#: tgauth/views.py:91
+#: tgauth/bot.py:25
+#, python-brace-format
+msgid ""
+"🔔 Reminders are on. I'll remind you about unfinished habits every "
+"{interval} h between {start}:00 and {end}:00 your time. You can change this "
+"in the app settings."
+msgstr ""
+"🔔 Напоминания включены. Буду напоминать о невыполненных привычках каждые "
+"{interval} ч с {start}:00 до {end}:00 по вашему времени. Это можно изменить "
+"в настройках приложения."
+
+#: tgauth/bot.py:27
+msgid "🔕 Reminders are off. Send /reminders to turn them back on."
+msgstr "🔕 Напоминания выключены. Отправьте /reminders, чтобы включить их снова."
+
+#: tgauth/bot.py:28
+#, python-brace-format
+msgid "Reminders are for BeBetter accounts. Create one on {site} first."
+msgstr "Напоминания доступны только с аккаунтом BeBetter. Сначала создайте его на {site}."
+
+#: tgauth/bot.py:29
+msgid "Reminders turned on"
+msgstr "Напоминания включены"
+
+#: tgauth/bot.py:30
+msgid "Reminders turned off"
+msgstr "Напоминания выключены"
+
+#: tgauth/views.py:93
 msgid "This field is required."
 msgstr "Обязательное поле."
 
-#: tgauth/views.py:119
+#: tgauth/views.py:121
 msgid "This reset link is not confirmed in Telegram."
 msgstr "Сброс пароля ещё не подтверждён в Telegram."
 
-#: tgauth/views.py:121
+#: tgauth/views.py:123
 msgid "This reset link has expired. Please start again."
 msgstr "Срок действия ссылки истёк. Начните заново."
 
-#: tgauth/views.py:148
+#: tgauth/views.py:151
 msgid "Not found."
 msgstr "Не найдено."
 
-#: tgauth/views.py:218
+#: tgauth/views.py:223
 msgid "Telegram login data is invalid or expired. Reopen the app."
 msgstr ""
 "Данные входа Telegram недействительны или устарели. Откройте приложение "
 "заново."
 
-#: tgauth/views.py:248
+#: tgauth/views.py:257
 msgid "This Telegram account or username is already in use."
 msgstr "Этот Telegram или имя пользователя уже заняты."

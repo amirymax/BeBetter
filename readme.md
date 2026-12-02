@@ -39,10 +39,13 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | GET | `/api/today/?date=YYYY-MM-DD` | | `[{habit, done}]` |
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak}` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
+| GET / PATCH | `/api/reminders/` | PATCH: `enabled?, interval_hours? (2\|3\|4\|6), start_hour?, end_hour? (0–23, local time), timezone?` | `{enabled, interval_hours, start_hour, end_hour, timezone, telegram_connected}` |
 
 Usernames are case-insensitive and stored in lowercase ("Amiri" → "amiri"); login and reset accept any case.
 
 Errors: `{detail}` or `{field: [messages]}`. Sign-up and reset starts are limited to 10/hour per IP (429).
+
+Reminders: the bot messages users at fixed local times (default 9, 12, 15, 18, 21) when they still have unfinished habits today. The time zone and language are learned from `X-Timezone` / `Accept-Language` on any authenticated request, so a user gets reminders only after the app has sent their time zone once. Each message has an "Open BeBetter" button and a "Turn off reminders" button; `/reminders` in the bot shows the state. Sent by `manage.py send_reminders` (`--dry-run` to preview), run every 10 minutes by `bebetter-reminders.timer`.
 
 Telegram: one Telegram account per BeBetter account; required to sign up. Webhook: `POST /api/telegram/webhook/` (checked with `TELEGRAM_WEBHOOK_SECRET`), set by `manage.py telegram_webhook`.
 
@@ -52,6 +55,7 @@ Runs on one Ubuntu VPS, no Docker. Files in `deploy/`:
 
 - `nginx-bebetter.conf`: `/api/`, `/admin/`, `/static/` go to Django (gunicorn on `127.0.0.1:8100`), everything else goes to the frontend (Node SSR on `127.0.0.1:3100`). TLS is handled by certbot, with Cloudflare in front.
 - `bebetter-api.service`, `bebetter-web.service`: systemd units, running as the `bebetter` user.
+- `bebetter-reminders.service` + `.timer`: sends due habit reminders every 10 minutes (`systemctl list-timers bebetter-reminders.timer`; logs: `journalctl -u bebetter-reminders`).
 - `deploy.sh`: installed as `/usr/local/bin/bebetter-deploy`. It pulls `main`, installs dependencies, migrates and builds, then restarts the service. The frontend is rolled back if it doesn't come up.
 - `nginx-cloudflare-realip.conf` (in `/etc/nginx/conf.d/`): real visitor IPs behind Cloudflare. Refresh if Cloudflare changes its ranges (https://www.cloudflare.com/ips/).
 - Admin: `/admin/` (staff accounts). Statistics dashboard: `/admin/stats/`. Mailing list: Admin → Bot subscribers (CSV export action).

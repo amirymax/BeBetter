@@ -1,0 +1,12 @@
+[Unit]
+Description=BeBetter: send due habit reminders via the Telegram bot
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=bebetter
+Group=bebetter
+WorkingDirectory=/srv/bebetter/backend
+ExecStart=/srv/bebetter/backend/.venv/bin/python manage.py send_reminders
+NoNewPrivileges=true
+PrivateTmp=true

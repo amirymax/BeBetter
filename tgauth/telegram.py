@@ -44,6 +44,14 @@ def send_message(chat_id: int, text: str, reply_markup: dict | None = None):
     return res
 
 
+def answer_callback(callback_id: str, text: str = ""):
+    return call("answerCallbackQuery", callback_query_id=callback_id, text=text)
+
+
+def edit_markup(chat_id: int, message_id: int, reply_markup: dict):
+    return call("editMessageReplyMarkup", chat_id=chat_id, message_id=message_id, reply_markup=reply_markup)
+
+
 def open_app_button(text: str) -> dict:
     """Inline button that opens the site as a Mini App inside Telegram."""
     return {"inline_keyboard": [[{"text": text, "web_app": {"url": f"{settings.SITE_URL}/"}}]]}

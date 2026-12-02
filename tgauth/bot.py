@@ -5,7 +5,7 @@ from django.utils import timezone, translation
 from django.utils.translation import gettext_lazy as _
 
 from .models import BotSubscriber, TelegramLink, Verification
-from .telegram import open_app_button, send_message
+from .telegram import answer_callback, edit_markup, open_app_button, send_message
 
 MSG = {
     "welcome": _("👋 Hi! I'm the BeBetter bot — your habit tracker.\n"
@@ -22,6 +22,12 @@ MSG = {
     "reset_alert": _("⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
                      "from another Telegram account. It was blocked. If it was you, use the Telegram "
                      "account linked to BeBetter."),
+    "rem_on": _("🔔 Reminders are on. I'll remind you about unfinished habits every {interval} h "
+                "between {start}:00 and {end}:00 your time. You can change this in the app settings."),
+    "rem_off": _("🔕 Reminders are off. Send /reminders to turn them back on."),
+    "rem_no_account": _("Reminders are for BeBetter accounts. Create one on {site} first."),
+    "rem_turned_on": _("Reminders turned on"),
+    "rem_turned_off": _("Reminders turned off"),
 }
 
 
@@ -38,6 +44,11 @@ def _say(chat_id, name, lang, with_app_button=False, **kw):
 
 
 def handle_update(update: dict):
+    callback = update.get("callback_query")
+    if callback:  # inline buttons under reminders
+        handle_callback(callback)
+        return
+
     member = update.get("my_chat_member")
     if member:  # user blocked / unblocked the bot
         handle_member_change(member)
@@ -53,6 +64,9 @@ def handle_update(update: dict):
     chat_id = chat["id"]
     BotSubscriber.touch(sender, source=BotSubscriber.SOURCE_BOT, started=True)  # mailing list
     parts = text.split(maxsplit=1)
+    if parts[0].split("@")[0] == "/reminders":
+        handle_reminders_command(chat_id, sender)
+        return
     if parts[0].split("@")[0] != "/start" or len(parts) == 1:
         _say(chat_id, "welcome", sender.get("language_code"), with_app_button=True)
         return
@@ -113,3 +127,63 @@ def handle_member_change(member: dict):
         BotSubscriber.objects.filter(telegram_id=tg_user.get("id")).update(blocked=True)
     elif status == "member":
         BotSubscriber.touch(tg_user, source=BotSubscriber.SOURCE_BOT, started=True)
+
+
+# --- reminders ------------------------------------------------------------------
+
+def _reminder_settings(tg_id):
+    from reminders.models import ReminderSettings
+
+    link = TelegramLink.objects.filter(telegram_id=tg_id).first()
+    if link is None:
+        return None
+    rs, _created = ReminderSettings.objects.get_or_create(user_id=link.user_id)
+    return rs
+
+
+def _reminder_status(chat_id, rs):
+    from reminders.sender import toggle_button
+
+    with translation.override(rs.language):
+        if rs.enabled:
+            hours = rs.slot_hours()
+            text = str(MSG["rem_on"]).format(interval=rs.interval_hours, start=hours[0], end=hours[-1])
+        else:
+            text = str(MSG["rem_off"])
+        send_message(chat_id, text, {"inline_keyboard": [toggle_button(rs.enabled)]})
+
+
+def handle_reminders_command(chat_id, sender):
+    rs = _reminder_settings(sender.get("id"))
+    if rs is None:
+        _say(chat_id, "rem_no_account", sender.get("language_code"))
+        return
+    _reminder_status(chat_id, rs)
+
+
+def handle_callback(callback: dict):
+    from reminders.sender import reminder_markup, toggle_button
+
+    data = callback.get("data") or ""
+    sender = callback.get("from") or {}
+    message = callback.get("message") or {}
+    if data not in ("rem:on", "rem:off"):
+        answer_callback(callback.get("id", ""))
+        return
+    rs = _reminder_settings(sender.get("id"))
+    if rs is None:
+        with translation.override(_lang(sender.get("language_code"))):
+            answer_callback(callback.get("id", ""), str(MSG["rem_no_account"]).format(
+                site=settings.SITE_URL.removeprefix("https://")))
+        return
+    rs.enabled = data == "rem:on"
+    rs.save(update_fields=["enabled", "updated_at"])
+    with translation.override(rs.language):
+        answer_callback(callback.get("id", ""), str(MSG["rem_turned_on" if rs.enabled else "rem_turned_off"]))
+        chat_id, message_id = (message.get("chat") or {}).get("id"), message.get("message_id")
+        if chat_id and message_id:
+            # Swap the toggle button on the message that was tapped (keep "Open BeBetter" if it had one).
+            had_app = any("web_app" in b for row in (message.get("reply_markup") or {}).get("inline_keyboard", [])
+                          for b in row)
+            markup = reminder_markup(rs.enabled) if had_app else {"inline_keyboard": [toggle_button(rs.enabled)]}
+            edit_markup(chat_id, message_id, markup)

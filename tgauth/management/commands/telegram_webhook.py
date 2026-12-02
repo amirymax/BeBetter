@@ -17,7 +17,7 @@ class Command(BaseCommand):
             "setWebhook",
             url=url,
             secret_token=settings.TELEGRAM_WEBHOOK_SECRET,
-            allowed_updates=["message", "my_chat_member"],
+            allowed_updates=["message", "my_chat_member", "callback_query"],
             drop_pending_updates=False,
         )
         if not res or not res.get("ok"):
@@ -32,3 +32,13 @@ class Command(BaseCommand):
         if not res or not res.get("ok"):
             raise CommandError(f"setChatMenuButton failed: {res}")
         self.stdout.write(self.style.SUCCESS("Menu button set"))
+
+        # Commands shown in the bot's "/" menu.
+        for lang, desc in ((None, "Reminder settings"), ("ru", "Настройки напоминаний")):
+            params = {"commands": [{"command": "reminders", "description": desc}]}
+            if lang:
+                params["language_code"] = lang
+            res = call("setMyCommands", **params)
+            if not res or not res.get("ok"):
+                raise CommandError(f"setMyCommands failed: {res}")
+        self.stdout.write(self.style.SUCCESS("Bot commands set"))

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run BeBetter habit reminders every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
