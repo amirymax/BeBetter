@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse, HttpResponseForbidden
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from rest_framework import serializers, status
@@ -262,3 +263,24 @@ def miniapp_auth(request):
 
 
 miniapp_auth.cls.throttle_scope = "miniapp"
+
+
+# --- admin login from the bot (/admin) ------------------------------------------
+
+@never_cache
+def admin_telegram_login(request, key):
+    """Opens the admin panel for staff using the one-time link the bot sent; no password needed."""
+    from django.contrib.auth import login
+    from django.shortcuts import redirect
+
+    from .models import AdminLoginToken
+
+    with transaction.atomic():
+        token = AdminLoginToken.objects.select_for_update().select_related("user").filter(key=key).first()
+        if token is None or not token.is_valid() or not (token.user.is_staff and token.user.is_active):
+            return HttpResponse("This login link is invalid, expired or already used. Send /admin to the bot again.",
+                                status=403, content_type="text/plain; charset=utf-8")
+        token.used_at = timezone.now()
+        token.save(update_fields=["used_at"])
+    login(request, token.user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("admin-panel")

@@ -271,7 +271,34 @@ def test_admin_command_only_for_staff():
     with mock.patch("tgauth.bot.send_message", side_effect=lambda c, t, m=None: calls.append((c, t, m))):
         client = APIClient()
         _admin_cmd(client, 500)
-        assert calls[-1][2]["inline_keyboard"][0][0]["url"].endswith("/admin/panel/")
+        url = calls[-1][2]["inline_keyboard"][0][0]["url"]
+        assert "/admin/telegram-login/" in url
         for tg_id in (600, 700):  # linked non-staff, unknown user: the normal welcome, no link
             _admin_cmd(client, tg_id)
             assert "admin" not in str(calls[-1][2])
+
+
+def test_admin_login_link():
+    from tgauth.models import AdminLoginToken
+
+    staff = User.objects.create_user("boss", password=PASSWORD, is_staff=True)
+    TelegramLink.objects.create(user=staff, telegram_id=500)
+    with mock.patch("tgauth.bot.send_message", side_effect=lambda c, t, m=None: None):
+        _admin_cmd(APIClient(), 500)
+    key = AdminLoginToken.objects.get().key
+
+    browser = APIClient()
+    assert browser.get("/admin/panel/").status_code == 302  # not logged in
+    res = browser.get(f"/admin/telegram-login/{key}/")
+    assert res.status_code == 302 and res["Location"] == "/admin/panel/"
+    assert browser.get("/admin/panel/").status_code == 200  # logged in, no password
+    assert APIClient().get(f"/admin/telegram-login/{key}/").status_code == 403  # one time only
+    assert APIClient().get("/admin/telegram-login/nope/").status_code == 403
+
+    expired = AdminLoginToken.objects.create(user=staff)
+    AdminLoginToken.objects.filter(pk=expired.pk).update(created_at=timezone.now() - timedelta(minutes=6))
+    assert APIClient().get(f"/admin/telegram-login/{expired.key}/").status_code == 403
+
+    demoted = AdminLoginToken.objects.create(user=staff)
+    User.objects.filter(pk=staff.pk).update(is_staff=False)
+    assert APIClient().get(f"/admin/telegram-login/{demoted.key}/").status_code == 403

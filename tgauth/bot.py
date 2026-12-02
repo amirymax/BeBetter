@@ -1,4 +1,6 @@
 """Handles updates from Telegram (via webhook)."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone, translation
@@ -28,7 +30,8 @@ MSG = {
     "rem_no_account": _("Reminders are for BeBetter accounts. Create one on {site} first."),
     "rem_turned_on": _("Reminders turned on"),
     "rem_turned_off": _("Reminders turned off"),
-    "admin": _("🛠 BeBetter admin panel: users, logins, activity, sign-up funnel and the bot mailing list."),
+    "admin": _("🛠 BeBetter admin panel: users, logins, activity, sign-up funnel and the bot mailing list.\n"
+               "The button logs you in. It works once, for 5 minutes — don't forward it."),
     "admin_button": _("Open admin panel"),
 }
 
@@ -203,9 +206,15 @@ def staff_link(tg_id):
 
 def handle_admin_command(chat_id, sender) -> bool:
     """Sends staff a button to the admin panel. For everyone else returns False (treated like any text)."""
-    if staff_link(sender.get("id")) is None:
+    from .models import AdminLoginToken
+
+    link = staff_link(sender.get("id"))
+    if link is None:
         return False
+    AdminLoginToken.objects.filter(created_at__lt=timezone.now() - timedelta(days=1)).delete()
+    token = AdminLoginToken.objects.create(user=link.user)
+    url = f"{settings.SITE_URL}/admin/telegram-login/{token.key}/"  # one-time, 5 minutes
     with translation.override(_lang(sender.get("language_code"))):
-        markup = {"inline_keyboard": [[{"text": str(MSG["admin_button"]), "url": f"{settings.SITE_URL}/admin/panel/"}]]}
+        markup = {"inline_keyboard": [[{"text": str(MSG["admin_button"]), "url": url}]]}
         send_message(chat_id, str(MSG["admin"]), markup)
     return True

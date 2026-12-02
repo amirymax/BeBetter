@@ -150,3 +150,18 @@ class BotSubscriber(models.Model):
         except Exception:
             logging.getLogger(__name__).exception("BotSubscriber.touch failed")
             return None
+
+
+ADMIN_LOGIN_TTL = timedelta(minutes=5)
+
+
+class AdminLoginToken(models.Model):
+    """One-time link the bot gives staff (/admin): opening it logs them into the admin panel."""
+
+    key = models.CharField(max_length=64, unique=True, default=new_key)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="admin_login_tokens")
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    def is_valid(self, now=None):
+        return self.used_at is None and (now or timezone.now()) <= self.created_at + ADMIN_LOGIN_TTL

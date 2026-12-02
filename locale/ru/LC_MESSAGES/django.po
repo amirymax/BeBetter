@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 11:31+0000\n"
+"POT-Creation-Date: 2026-12-02 11:35+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
@@ -77,7 +77,7 @@ msgstr "🔕 Выключить напоминания"
 msgid "🔔 Turn reminders on"
 msgstr "🔔 Включить напоминания"
 
-#: reminders/sender.py:26 tgauth/bot.py:13
+#: reminders/sender.py:26 tgauth/bot.py:15
 msgid "Open BeBetter"
 msgstr "Открыть BeBetter"
 
@@ -104,7 +104,7 @@ msgstr[3] "⏰ Напоминание: на сегодня осталось {n} 
 msgid "…and {n} more"
 msgstr "…и ещё {n}"
 
-#: tgauth/bot.py:11
+#: tgauth/bot.py:13
 #, python-brace-format
 msgid ""
 "👋 Hi! I'm the BeBetter bot — your habit tracker.\n"
@@ -114,25 +114,25 @@ msgstr ""
 "Нажмите «Открыть BeBetter», чтобы пользоваться приложением прямо в Telegram, "
 "или зайдите на {site}."
 
-#: tgauth/bot.py:14
+#: tgauth/bot.py:16
 #, python-brace-format
 msgid ""
 "⚠️ This link is invalid or was already used. Please start again on {site}."
 msgstr ""
 "⚠️ Ссылка недействительна или уже использована. Начните заново на {site}."
 
-#: tgauth/bot.py:15
+#: tgauth/bot.py:17
 #, python-brace-format
 msgid "⌛ This link has expired. Please start again on {site}."
 msgstr "⌛ Срок действия ссылки истёк. Начните заново на {site}."
 
-#: tgauth/bot.py:16
+#: tgauth/bot.py:18
 #, python-brace-format
 msgid ""
 "✅ Telegram confirmed! Go back to {site} — your account is being created."
 msgstr "✅ Telegram подтверждён! Вернитесь на {site} — ваш аккаунт создаётся."
 
-#: tgauth/bot.py:17
+#: tgauth/bot.py:19
 #, python-brace-format
 msgid ""
 "⚠️ This Telegram account is already linked to a BeBetter account "
@@ -143,12 +143,12 @@ msgstr ""
 "Telegram можно привязать только один аккаунт. Забыли пароль? Нажмите «Забыли "
 "пароль?» на {site}."
 
-#: tgauth/bot.py:20
+#: tgauth/bot.py:22
 #, python-brace-format
 msgid "✅ Confirmed! Go back to {site} and set your new password."
 msgstr "✅ Подтверждено! Вернитесь на {site} и задайте новый пароль."
 
-#: tgauth/bot.py:21
+#: tgauth/bot.py:23
 msgid ""
 "⛔ This Telegram account isn't linked to that BeBetter account, so the reset "
 "was refused."
@@ -156,7 +156,7 @@ msgstr ""
 "⛔ Этот Telegram не привязан к этому аккаунту BeBetter, поэтому сброс пароля "
 "отклонён."
 
-#: tgauth/bot.py:22
+#: tgauth/bot.py:24
 #, python-brace-format
 msgid ""
 "⚠️ Someone tried to reset the password of your BeBetter account (@{username}) "
@@ -167,7 +167,7 @@ msgstr ""
 "другого Telegram. Попытка заблокирована. Если это были вы, используйте "
 "Telegram, привязанный к BeBetter."
 
-#: tgauth/bot.py:25
+#: tgauth/bot.py:27
 #, python-brace-format
 msgid ""
 "🔔 Reminders are on. I'll remind you about unfinished habits every "
@@ -178,60 +178,63 @@ msgstr ""
 "{interval} ч с {start}:00 до {end}:00 по вашему времени. Это можно изменить "
 "в настройках приложения."
 
-#: tgauth/bot.py:27
+#: tgauth/bot.py:29
 msgid "🔕 Reminders are off. Send /reminders to turn them back on."
 msgstr ""
 "🔕 Напоминания выключены. Отправьте /reminders, чтобы включить их снова."
 
-#: tgauth/bot.py:28
+#: tgauth/bot.py:30
 #, python-brace-format
 msgid "Reminders are for BeBetter accounts. Create one on {site} first."
 msgstr ""
 "Напоминания доступны только с аккаунтом BeBetter. Сначала создайте его на "
 "{site}."
 
-#: tgauth/bot.py:29
+#: tgauth/bot.py:31
 msgid "Reminders turned on"
 msgstr "Напоминания включены"
 
-#: tgauth/bot.py:30
+#: tgauth/bot.py:32
 msgid "Reminders turned off"
 msgstr "Напоминания выключены"
 
-#: tgauth/bot.py:31
+#: tgauth/bot.py:33
 msgid ""
 "🛠 BeBetter admin panel: users, logins, activity, sign-up funnel and the bot "
-"mailing list."
+"mailing list.\n"
+"The button logs you in. It works once, for 5 minutes — don't forward it."
 msgstr ""
 "🛠 Админ-панель BeBetter: пользователи, входы, активность, воронка "
-"регистрации и список рассылки бота."
+"регистрации и список рассылки бота.\n"
+"Кнопка выполняет вход. Она работает один раз в течение 5 минут — не "
+"пересылайте её."
 
-#: tgauth/bot.py:32
+#: tgauth/bot.py:35
 msgid "Open admin panel"
 msgstr "Открыть админ-панель"
 
-#: tgauth/views.py:93
+#: tgauth/views.py:94
 msgid "This field is required."
 msgstr "Обязательное поле."
 
-#: tgauth/views.py:121
+#: tgauth/views.py:122
 msgid "This reset link is not confirmed in Telegram."
 msgstr "Сброс пароля ещё не подтверждён в Telegram."
 
-#: tgauth/views.py:123
+#: tgauth/views.py:124
 msgid "This reset link has expired. Please start again."
 msgstr "Срок действия ссылки истёк. Начните заново."
 
-#: tgauth/views.py:151
+#: tgauth/views.py:152
 msgid "Not found."
 msgstr "Не найдено."
 
-#: tgauth/views.py:223
+#: tgauth/views.py:224
 msgid "Telegram login data is invalid or expired. Reopen the app."
 msgstr ""
 "Данные входа Telegram недействительны или устарели. Откройте приложение "
 "заново."
 
-#: tgauth/views.py:257
+#: tgauth/views.py:258
 msgid "This Telegram account or username is already in use."
 msgstr "Этот Telegram или имя пользователя уже заняты."
