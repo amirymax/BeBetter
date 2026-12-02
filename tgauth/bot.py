@@ -28,6 +28,8 @@ MSG = {
     "rem_no_account": _("Reminders are for BeBetter accounts. Create one on {site} first."),
     "rem_turned_on": _("Reminders turned on"),
     "rem_turned_off": _("Reminders turned off"),
+    "admin": _("🛠 BeBetter admin panel: users, logins, activity, sign-up funnel and the bot mailing list."),
+    "admin_button": _("Open admin panel"),
 }
 
 
@@ -64,6 +66,8 @@ def handle_update(update: dict):
     chat_id = chat["id"]
     BotSubscriber.touch(sender, source=BotSubscriber.SOURCE_BOT, started=True)  # mailing list
     parts = text.split(maxsplit=1)
+    if parts[0].split("@")[0] == "/admin" and handle_admin_command(chat_id, sender):
+        return
     if parts[0].split("@")[0] == "/reminders":
         handle_reminders_command(chat_id, sender)
         return
@@ -187,3 +191,21 @@ def handle_callback(callback: dict):
                           for b in row)
             markup = reminder_markup(rs.enabled) if had_app else {"inline_keyboard": [toggle_button(rs.enabled)]}
             edit_markup(chat_id, message_id, markup)
+
+
+# --- admin ----------------------------------------------------------------------
+
+def staff_link(tg_id):
+    """The Telegram link of an active staff account, or None."""
+    return (TelegramLink.objects.filter(telegram_id=tg_id, user__is_staff=True, user__is_active=True)
+            .select_related("user").first())
+
+
+def handle_admin_command(chat_id, sender) -> bool:
+    """Sends staff a button to the admin panel. For everyone else returns False (treated like any text)."""
+    if staff_link(sender.get("id")) is None:
+        return False
+    with translation.override(_lang(sender.get("language_code"))):
+        markup = {"inline_keyboard": [[{"text": str(MSG["admin_button"]), "url": f"{settings.SITE_URL}/admin/panel/"}]]}
+        send_message(chat_id, str(MSG["admin"]), markup)
+    return True

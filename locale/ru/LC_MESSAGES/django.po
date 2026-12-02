@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 11:17+0000\n"
+"POT-Creation-Date: 2026-12-02 11:31+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
@@ -180,12 +180,15 @@ msgstr ""
 
 #: tgauth/bot.py:27
 msgid "🔕 Reminders are off. Send /reminders to turn them back on."
-msgstr "🔕 Напоминания выключены. Отправьте /reminders, чтобы включить их снова."
+msgstr ""
+"🔕 Напоминания выключены. Отправьте /reminders, чтобы включить их снова."
 
 #: tgauth/bot.py:28
 #, python-brace-format
 msgid "Reminders are for BeBetter accounts. Create one on {site} first."
-msgstr "Напоминания доступны только с аккаунтом BeBetter. Сначала создайте его на {site}."
+msgstr ""
+"Напоминания доступны только с аккаунтом BeBetter. Сначала создайте его на "
+"{site}."
 
 #: tgauth/bot.py:29
 msgid "Reminders turned on"
@@ -194,6 +197,18 @@ msgstr "Напоминания включены"
 #: tgauth/bot.py:30
 msgid "Reminders turned off"
 msgstr "Напоминания выключены"
+
+#: tgauth/bot.py:31
+msgid ""
+"🛠 BeBetter admin panel: users, logins, activity, sign-up funnel and the bot "
+"mailing list."
+msgstr ""
+"🛠 Админ-панель BeBetter: пользователи, входы, активность, воронка "
+"регистрации и список рассылки бота."
+
+#: tgauth/bot.py:32
+msgid "Open admin panel"
+msgstr "Открыть админ-панель"
 
 #: tgauth/views.py:93
 msgid "This field is required."

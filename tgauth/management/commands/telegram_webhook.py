@@ -41,4 +41,19 @@ class Command(BaseCommand):
             res = call("setMyCommands", **params)
             if not res or not res.get("ok"):
                 raise CommandError(f"setMyCommands failed: {res}")
-        self.stdout.write(self.style.SUCCESS("Bot commands set"))
+        # Staff also see /admin in their own chat's menu (others don't; for them /admin does nothing special).
+        from tgauth.models import TelegramLink
+
+        staff = TelegramLink.objects.filter(user__is_staff=True, user__is_active=True).values_list("telegram_id", flat=True)
+        for tg_id in staff:
+            for lang, rem, adm in ((None, "Reminder settings", "Admin panel"),
+                                   ("ru", "Настройки напоминаний", "Админ-панель")):
+                params = {"commands": [{"command": "reminders", "description": rem},
+                                       {"command": "admin", "description": adm}],
+                          "scope": {"type": "chat", "chat_id": tg_id}}
+                if lang:
+                    params["language_code"] = lang
+                res = call("setMyCommands", **params)
+                if not res or not res.get("ok"):
+                    self.stderr.write(f"setMyCommands for staff chat {tg_id} failed: {res}")
+        self.stdout.write(self.style.SUCCESS(f"Bot commands set ({len(staff)} staff chats with /admin)"))

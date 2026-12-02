@@ -252,3 +252,26 @@ def test_password_reset_username_any_case(sent):
     key = client.post("/api/auth/password-reset/", {"username": "AmIrI"}, format="json").data["key"]
     start_in_bot(client, key, tg_id=111)
     assert client.get(f"/api/auth/telegram/{key}/").data["status"] == "verified"
+
+
+# --- /admin -------------------------------------------------------------------
+
+def _admin_cmd(client, tg_id):
+    update = {"message": {"text": "/admin", "chat": {"id": tg_id, "type": "private"},
+                          "from": {"id": tg_id, "is_bot": False}}}
+    return client.post("/api/telegram/webhook/", update, format="json", HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN=SECRET)
+
+
+def test_admin_command_only_for_staff():
+    staff = User.objects.create_user("boss", password=PASSWORD, is_staff=True)
+    TelegramLink.objects.create(user=staff, telegram_id=500)
+    plain = User.objects.create_user("joe", password=PASSWORD)
+    TelegramLink.objects.create(user=plain, telegram_id=600)
+    calls = []
+    with mock.patch("tgauth.bot.send_message", side_effect=lambda c, t, m=None: calls.append((c, t, m))):
+        client = APIClient()
+        _admin_cmd(client, 500)
+        assert calls[-1][2]["inline_keyboard"][0][0]["url"].endswith("/admin/panel/")
+        for tg_id in (600, 700):  # linked non-staff, unknown user: the normal welcome, no link
+            _admin_cmd(client, tg_id)
+            assert "admin" not in str(calls[-1][2])
