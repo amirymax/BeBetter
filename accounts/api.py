@@ -98,7 +98,8 @@ def login(request):
 
 @api_view(["POST"])
 def logout(request):
-    Token.objects.filter(user=request.user).delete()
+    Token.objects.filter(user=request.user).delete()  # one token per user: this logs out every device
+    request.user.push_subscriptions.all().delete()      # so no device keeps getting notifications
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

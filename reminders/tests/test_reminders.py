@@ -81,7 +81,7 @@ def test_last_slot_text(sent):
 def test_nothing_when_all_done(sent):
     user = make_user()
     HabitLog.objects.create(habit=user.habits.get(), date=date(2026, 12, 2))
-    assert send_due(at(9, 5), pause=0) == {"sent": 0, "nothing_pending": 1, "failed": 0}
+    assert send_due(at(9, 5), pause=0) == {"sent": 0, "push_sent": 0, "nothing_pending": 1, "failed": 0}
     assert sent == []
 
 
@@ -134,8 +134,9 @@ def test_settings_api():
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {Token.objects.create(user=user).key}")
     res = client.get("/api/reminders/")
-    assert res.data == {"enabled": True, "interval_hours": 3, "start_hour": 9, "end_hour": 21,
-                        "timezone": "", "telegram_connected": False}
+    assert res.data == {"enabled": True, "push_enabled": True, "interval_hours": 3, "start_hour": 9,
+                        "end_hour": 21, "timezone": "", "telegram_connected": False, "push_available": False,
+                        "push_devices": 0}
     res = client.patch("/api/reminders/", {"enabled": False, "interval_hours": 4, "start_hour": 8}, format="json")
     assert res.status_code == 200 and res.data["enabled"] is False and res.data["interval_hours"] == 4
     assert client.patch("/api/reminders/", {"interval_hours": 5}, format="json").status_code == 400
@@ -174,3 +175,96 @@ def test_reminders_command(sent):
     _webhook({"message": {"text": "/reminders", "chat": {"id": 222, "type": "private"},
                           "from": {"id": 222, "is_bot": False}}})
     assert "Create one" in sent[-1][1]
+
+
+# --- Web Push -------------------------------------------------------------------
+
+SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
+
+
+@pytest.fixture
+def vapid(settings):
+    settings.VAPID_PUBLIC_KEY, settings.VAPID_PRIVATE_KEY = "pub", "priv"
+
+
+@pytest.fixture
+def pushes():
+    calls = []
+    with mock.patch("pywebpush.webpush", side_effect=lambda **kw: calls.append(kw)):
+        yield calls
+
+
+def auth_client(user):
+    from rest_framework.authtoken.models import Token
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {Token.objects.get_or_create(user=user)[0].key}")
+    return client
+
+
+def test_push_subscribe_unsubscribe_and_key(vapid):
+    from reminders.models import PushSubscription
+
+    user = User.objects.create_user("ali", password="x")
+    client = auth_client(user)
+    assert APIClient().get("/api/push/key/").data == {"public_key": "pub"}
+    assert client.post("/api/push/subscribe/", SUB, format="json").status_code == 201
+    assert client.post("/api/push/subscribe/", SUB, format="json").status_code == 200  # idempotent
+    assert client.get("/api/reminders/").data["push_devices"] == 1
+    bad = {"endpoint": "http://x.test/1", "keys": {"p256dh": "a", "auth": "b"}}
+    assert client.post("/api/push/subscribe/", bad, format="json").status_code == 400
+    client.post("/api/push/unsubscribe/", {"endpoint": SUB["endpoint"]}, format="json")
+    assert not PushSubscription.objects.exists()
+    client.post("/api/push/subscribe/", SUB, format="json")
+    client.post("/api/auth/logout/")
+    assert not PushSubscription.objects.exists()  # logout removes devices
+
+
+def test_push_reminder_without_telegram(vapid, pushes, sent):
+    from reminders.models import PushSubscription
+
+    user = User.objects.create_user("web", password="x")  # no Telegram link
+    ReminderSettings.objects.create(user=user, timezone="Asia/Dushanbe")
+    Habit.objects.filter(pk=Habit.objects.create(user=user, name="Run", emoji="🏃").pk).update(
+        created_at=timezone.now() - timedelta(days=3))
+    PushSubscription.objects.create(user=user, endpoint=SUB["endpoint"], p256dh="k", auth="a")
+    stats = send_due(at(12, 2), pause=0)
+    assert stats["push_sent"] == 1 and stats["sent"] == 0 and sent == []
+    import json
+    payload = json.loads(pushes[0]["data"])
+    assert "1 habit" in payload["title"] and "🏃 Run" in payload["body"] and payload["url"] == "/"
+    assert ReminderSettings.objects.get(user=user).sent_count == 1
+    assert send_due(at(12, 20), pause=0)["push_sent"] == 0  # once per slot
+
+
+def test_bot_and_push_together_and_push_off(vapid, pushes, sent):
+    from reminders.models import PushSubscription
+
+    user = make_user()
+    PushSubscription.objects.create(user=user, endpoint=SUB["endpoint"], p256dh="k", auth="a")
+    stats = send_due(at(9, 1), pause=0)
+    assert (stats["sent"], stats["push_sent"]) == (1, 1)
+    ReminderSettings.objects.filter(user=user).update(push_enabled=False)
+    stats = send_due(at(12, 1), pause=0)
+    assert (stats["sent"], stats["push_sent"]) == (1, 0)
+
+
+def test_gone_subscription_is_deleted(vapid, sent):
+    from pywebpush import WebPushException
+    from reminders.models import PushSubscription
+
+    user = make_user()
+    PushSubscription.objects.create(user=user, endpoint=SUB["endpoint"], p256dh="k", auth="a")
+    gone = WebPushException("gone", response=mock.Mock(status_code=410))
+    with mock.patch("pywebpush.webpush", side_effect=gone):
+        send_due(at(9, 1), pause=0)
+    assert not PushSubscription.objects.exists()
+    assert len(sent) == 1  # the bot message still went out
+
+
+def test_no_push_without_vapid_keys(pushes, sent):
+    from reminders.models import PushSubscription
+
+    user = make_user()
+    PushSubscription.objects.create(user=user, endpoint=SUB["endpoint"], p256dh="k", auth="a")
+    assert send_due(at(9, 1), pause=0)["push_sent"] == 0 and pushes == []

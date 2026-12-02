@@ -33,6 +33,13 @@ def panel_page(request):
 @staff_member_required
 def panel_api(request, section):
     _activate_tz(request)
+    try:
+        return _panel_data(request, section)
+    finally:
+        timezone.deactivate()  # don't leak the admin's zone into later requests on this worker
+
+
+def _panel_data(request, section):
     g = request.GET
     q = (g.get("q") or "").strip()[:100]
     if section == "summary":

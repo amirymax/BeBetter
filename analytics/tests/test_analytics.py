@@ -116,7 +116,10 @@ def test_panel_endpoints(client):
     assert s["users"]["total"] == 2 and s["users"]["habits"] == 1 and s["bot"]["total"] == 2
     assert s["signups"]["value"] == 2 and s["visitors"]["value"] == 1 and s["bot"]["can_message"] == 1
     assert {r["label"]: r["pct"] for r in s["rings"]}["Bot → account"] == 50
-    assert s["bars"]["series"][0]["data"][-1] == 1 and len(s["bars"]["keys"]) == 14
+    # Activity is stored by server (UTC) date; from 19:00 UTC Tashkent is already on the next day.
+    stored = UserActivity.objects.get().date
+    last = -1 if s["today"] == stored.isoformat() else -2
+    assert s["bars"]["series"][0]["data"][last] == 1 and len(s["bars"]["keys"]) == 14
 
     for period in ("today", "7d", "30d", "all"):
         a = client.get(f"/admin/panel/api/analytics/?period={period}&tz=bad/zone").json()

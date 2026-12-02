@@ -163,6 +163,10 @@ REST_FRAMEWORK = {
 # --- Telegram verification (bot: @BeBetterYou_bot) ---
 SITE_URL = os.environ.get("SITE_URL", "https://bebetter.site").rstrip("/")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+
+# Web Push (browser notifications). Generate with `manage.py vapid_keys`.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
 TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "BeBetterYou_bot")
 TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
 

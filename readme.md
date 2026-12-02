@@ -39,13 +39,17 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | GET | `/api/today/?date=YYYY-MM-DD` | | `[{habit, done}]` |
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak}` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
-| GET / PATCH | `/api/reminders/` | PATCH: `enabled?, interval_hours? (2\|3\|4\|6), start_hour?, end_hour? (0–23, local time), timezone?` | `{enabled, interval_hours, start_hour, end_hour, timezone, telegram_connected}` |
+| GET / PATCH | `/api/reminders/` | PATCH: `enabled?` (bot), `push_enabled?` (browser), `interval_hours? (2\|3\|4\|6), start_hour?, end_hour? (0–23, local time), timezone?` | `{enabled, push_enabled, interval_hours, start_hour, end_hour, timezone, telegram_connected, push_available, push_devices}` |
+| GET | `/api/push/key/` (no auth) | | `{public_key}` — VAPID key for `PushManager.subscribe({applicationServerKey})`; `null` if push is not configured |
+| POST | `/api/push/subscribe/` | `PushSubscription.toJSON()` = `{endpoint, keys: {p256dh, auth}}` | 201 new / 200 already known |
+| POST | `/api/push/unsubscribe/` | `endpoint` | 204 |
+| POST | `/api/push/test/` | | `{sent}` — test notification to all of the user's devices |
 
 Usernames are case-insensitive and stored in lowercase ("Amiri" → "amiri"); login and reset accept any case.
 
 Errors: `{detail}` or `{field: [messages]}`. Sign-up and reset starts are limited to 10/hour per IP (429).
 
-Reminders: the bot messages users at fixed local times (default 9, 12, 15, 18, 21) when they still have unfinished habits today. The time zone and language are learned from `X-Timezone` / `Accept-Language` on any authenticated request, so a user gets reminders only after the app has sent their time zone once. Each message has an "Open BeBetter" button and a "Turn off reminders" button; `/reminders` in the bot shows the state. Sent by `manage.py send_reminders` (`--dry-run` to preview), run every 10 minutes by `bebetter-reminders.timer`.
+Reminders: the bot messages users at fixed local times (default 9, 12, 15, 18, 21) when they still have unfinished habits today. The time zone and language are learned from `X-Timezone` / `Accept-Language` on any authenticated request, so a user gets reminders only after the app has sent their time zone once. Each message has an "Open BeBetter" button and a "Turn off reminders" button; `/reminders` in the bot shows the state. Browser notifications (Web Push) go to every device the user subscribed, at the same times; logout removes the user's devices. Keys: `manage.py vapid_keys` → `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` in `.env` (generate once: new keys invalidate all subscriptions). Sent by `manage.py send_reminders` (`--dry-run` to preview), run every 10 minutes by `bebetter-reminders.timer`.
 
 Telegram: one Telegram account per BeBetter account; required to sign up. Webhook: `POST /api/telegram/webhook/` (checked with `TELEGRAM_WEBHOOK_SECRET`), set by `manage.py telegram_webhook`.
 
