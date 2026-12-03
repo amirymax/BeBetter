@@ -1,6 +1,7 @@
 from rest_framework.authentication import TokenAuthentication
 
 from analytics.tracking import record_activity
+from habits.timezones import user_tz
 from reminders.capture import remember_client
 
 
@@ -9,13 +10,9 @@ class BearerTokenAuthentication(TokenAuthentication):
 
     keyword = "Bearer"
 
-    def authenticate_credentials(self, key):
-        user, token = super().authenticate_credentials(key)
-        record_activity(user)  # daily-active tracking
-        return user, token
-
     def authenticate(self, request):
         result = super().authenticate(request)
         if result:
+            record_activity(result[0], user_tz(request))  # daily-active tracking, on the user's own date
             remember_client(result[0], request)  # time zone + language for bot reminders
         return result

@@ -7,9 +7,10 @@ from django.utils import timezone
 log = logging.getLogger(__name__)
 
 
-def record_activity(user):
-    """Marks `user` active today. At most one DB write per user per day per process cache."""
-    today = timezone.localdate()
+def record_activity(user, tz=None):
+    """Marks `user` active on their local `today` (tz from X-Timezone; server zone if unknown).
+    At most one DB write per user per day per process cache."""
+    today = timezone.localdate(timezone=tz) if tz else timezone.localdate()
     key = f"act:{user.pk}:{today.isoformat()}"
     if cache.get(key):
         return

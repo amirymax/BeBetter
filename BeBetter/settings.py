@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'tgauth',
     'analytics',
     'reminders',
+    'ranking',
 ]
 
 MIDDLEWARE = [

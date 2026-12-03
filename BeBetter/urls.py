@@ -20,6 +20,7 @@ urlpatterns = [
     path('api/', include('analytics.urls')),  # page-view beacon
     path('api/auth/', include('accounts.api_urls')),
     path('api/', include('habits.urls')),
-    path('api/', include('reminders.urls')),  # bot reminder settings
+    path('api/', include('reminders.urls')),
+    path('api/', include('ranking.urls')),  # opt-in leaderboard  # bot reminder settings
     path('', include('accounts.urls')),
 ]
