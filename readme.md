@@ -40,7 +40,7 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak, goal_days, goal_progress, new_achievement}` — `new_achievement` is a `Badge` the moment a goal is reached, else `null` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
 | GET | `/api/achievements/` | | `Badge[]` newest first: `{id, habit_id (null if the habit was deleted), habit_name, emoji, goal_days, tier, achieved_on, next_goal}` |
-| GET / PATCH | `/api/ranking/?period=week\|month\|all` | PATCH: `visible` (opt in/out) | `{period, top[{rank, name, points, is_me}] (top 50), me{rank, points, visible}, participants}` |
+| GET / PATCH | `/api/ranking/?period=week\|month\|all` | PATCH: `visible` (opt in/out) | `{period, top[{rank, name, username, points, is_me}] (top 50), me{rank, points, visible}, participants}` |
 | GET / PATCH | `/api/reminders/` | PATCH: `enabled?` (bot), `push_enabled?` (browser), `interval_hours? (2\|3\|4\|6), start_hour?, end_hour? (0–23, local time), timezone?` | `{enabled, push_enabled, interval_hours, start_hour, end_hour, timezone, telegram_connected, push_available, push_devices}` |
 | GET | `/api/push/key/` (no auth) | | `{public_key}` — VAPID key for `PushManager.subscribe({applicationServerKey})`; `null` if push is not configured |
 | POST | `/api/push/subscribe/` | `PushSubscription.toJSON()` = `{endpoint, keys: {p256dh, auth}}` | 201 new / 200 already known |
@@ -51,7 +51,7 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 
 Goals: `goal_days` (1–365 or `null`) = keep the habit N scheduled days in a row (the current streak). When the streak reaches it, the user earns a badge (once per habit and goal); unticking the same day takes it back, a later broken streak doesn't. Setting a goal at or below the current streak earns it right away. Suggested goals: 7, 14, 21, 30, 60, 100; `next_goal` is the one to offer after the current goal. Badge `tier`: bronze < 14 days, silver 14–29, gold 30–99, diamond 100+.
 
-Ranking: opt-in (`visible`, off by default); only the first name and points are shown. Points: +1 per habit ticked (max 10 per day) + `goal_days` for each badge on a milestone goal (7, 14, 21, 30, 60, 100, 200, 300, 365; custom goals give no points). Periods end on the viewer's today: last 7 days, last 30 days, all time. Equal points share a rank; people with 0 points aren't listed.
+Ranking: opt-in (`visible`, off by default); the first name, username and points are shown (the app warns before joining), habits never. Points: +1 per habit ticked (max 10 per day) + `goal_days` for each badge on a milestone goal (7, 14, 21, 30, 60, 100, 200, 300, 365; custom goals give no points). Periods end on the viewer's today: last 7 days, last 30 days, all time. Equal points share a rank; people with 0 points aren't listed.
 
 Usernames are case-insensitive and stored in lowercase ("Amiri" → "amiri"); login and reset accept any case.
 

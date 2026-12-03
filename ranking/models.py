@@ -3,7 +3,7 @@ from django.db import models
 
 
 class RankingProfile(models.Model):
-    """Opt-in to the public ranking. Only the first name and points are shown, never habits."""
+    """Opt-in to the public ranking. Shows the first name, username and points, never habits."""
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ranking")
     visible = models.BooleanField(default=False)

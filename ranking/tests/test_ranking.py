@@ -39,7 +39,8 @@ def test_ranking_opt_in_order_ties_and_privacy():
     assert [(r["rank"], r["name"], r["points"]) for r in res["top"]] == [(1, "Ann", 5), (2, "Bob", 3), (2, "Cid", 3)]
     assert res["top"][0]["is_me"] is True and res["participants"] == 3
     assert res["me"] == {"rank": 1, "points": 5, "visible": True}
-    assert set(res["top"][0]) == {"rank", "name", "points", "is_me"}  # no usernames, no habits
+    assert res["top"][0]["username"] == "ann"
+    assert set(res["top"][0]) == {"rank", "name", "username", "points", "is_me"}  # nothing about habits
 
 
 def test_hidden_user_sees_own_points_and_can_opt_in():
