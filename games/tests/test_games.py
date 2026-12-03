@@ -19,7 +19,7 @@ def client():
 
 def test_list_before_playing(client):
     res = client.get("/api/games/").data
-    assert [g["game"] for g in res] == ["memory", "numbers", "colors"]
+    assert [g["game"] for g in res] == ["memory", "numbers", "colors", "sudoku"]
     assert res[0] == {"game": "memory", "lower_is_better": True, "best": None, "today_best": None, "last": None, "plays": 0}
     assert res[2]["lower_is_better"] is False
 
@@ -52,3 +52,40 @@ def test_unknown_game_and_auth(client):
     assert client.post("/api/games/chess/", {"score": 1}, format="json").status_code == 404
     assert APIClient().get("/api/games/").status_code == 401
     assert client.post("/api/games/memory/", {"score": 100}, format="json").status_code == 400  # faster than possible
+
+
+def test_finishing_a_game_ticks_linked_habits(client):
+    from django.utils import timezone
+
+    from habits.models import Achievement, Habit, HabitLog
+
+    today = timezone.localdate()
+    linked = Habit.objects.create(user=client.user, name="Solve Sudoku", game="sudoku", goal_days=1)
+    other_day = Habit.objects.create(user=client.user, name="Weekly", game="sudoku", schedule_type="weekdays",
+                                     weekdays=[(today.weekday() + 1) % 7])
+    archived = Habit.objects.create(user=client.user, name="Old", game="sudoku", archived=True)
+    unlinked = Habit.objects.create(user=client.user, name="Run")
+    Habit.objects.create(user=User.objects.create_user("bob", password="x"), name="Bob's", game="sudoku")
+
+    r = client.post("/api/games/sudoku/", {"score": 300000}, format="json").data
+    assert [c["habit"]["name"] for c in r["completed_habits"]] == ["Solve Sudoku"]
+    c = r["completed_habits"][0]
+    assert c["habit"]["current_streak"] == 1 and c["habit"]["game"] == "sudoku"
+    assert c["new_achievement"]["goal_days"] == 1
+    assert HabitLog.objects.filter(habit=linked, date=today).exists()
+    assert not HabitLog.objects.filter(habit__in=[other_day, archived, unlinked]).exists()
+    assert HabitLog.objects.count() == 1 and Achievement.objects.count() == 1
+
+    # already done today: nothing more to celebrate
+    assert client.post("/api/games/sudoku/", {"score": 200000}, format="json").data["completed_habits"] == []
+    # other games don't tick it
+    assert client.post("/api/games/colors/", {"score": 10}, format="json").data["completed_habits"] == []
+
+
+def test_habit_game_field_via_api(client):
+    r = client.post("/api/habits/", {"name": "Solve Sudoku", "game": "sudoku"}, format="json")
+    assert r.status_code == 201 and r.data["game"] == "sudoku"
+    assert client.post("/api/habits/", {"name": "x", "game": "chess"}, format="json").status_code == 400
+    r = client.patch(f"/api/habits/{r.data['id']}/", {"game": None}, format="json")
+    assert r.data["game"] is None
+    assert client.post("/api/habits/", {"name": "Plain"}, format="json").data["game"] is None

@@ -2,6 +2,9 @@ from django.conf import settings
 from django.db import models
 
 
+GAME_CHOICES = [("memory", "Memory match"), ("numbers", "Number rush"), ("colors", "Color words"), ("sudoku", "Sudoku")]
+
+
 class Habit(models.Model):
     SCHEDULE_DAILY = "daily"
     SCHEDULE_WEEKDAYS = "weekdays"
@@ -18,6 +21,8 @@ class Habit(models.Model):
     weekdays = models.JSONField(default=list, blank=True)  # 0=Mon .. 6=Sun, used when schedule_type="weekdays"
     archived = models.BooleanField(default=False)
     goal_days = models.PositiveSmallIntegerField(null=True, blank=True)  # target streak (scheduled days in a row)
+    # Mini game that ticks this habit automatically when the user finishes a round (games app)
+    game = models.CharField(max_length=20, choices=GAME_CHOICES, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

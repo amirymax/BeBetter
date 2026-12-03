@@ -3,7 +3,11 @@ from rest_framework.decorators import api_view
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
-from habits.timezones import user_today
+from habits import goals
+from habits.models import Habit, HabitLog
+from habits.serializers import HabitSerializer
+from habits.timezones import local_date, user_today, user_tz
+from habits.views import _streak_map
 
 from .models import GAMES, GameRecord
 
@@ -38,7 +42,7 @@ def games(request):
 
 @api_view(["POST"])
 def play(request, game):
-    """POST {score} → the game's record plus new_best / new_today_best flags."""
+    """POST {score} → the game's record, new_best / new_today_best flags and completed_habits (habits linked to the game, ticked now)."""
     if game not in GAMES:
         raise NotFound()
     _, lo, hi = GAMES[game]
@@ -50,7 +54,33 @@ def play(request, game):
     with transaction.atomic():
         rec, created = GameRecord.objects.select_for_update().get_or_create(
             user=request.user, game=game, defaults={"best": score, "today_best": score, "today_date": today, "last": score})
-        return Response(_save(game, rec, created, score, today))
+        data = _save(game, rec, created, score, today)
+        data["completed_habits"] = _tick_linked_habits(request, game, today)
+    return Response(data)
+
+
+def _tick_linked_habits(request, game, today):
+    """
+    Finishing a round ticks today the user's active habits linked to this game
+    (only where due today and not done yet). Returns what was ticked, for the app to celebrate.
+    """
+    tz = user_tz(request)
+    done = []
+    for habit in Habit.objects.filter(user=request.user, game=game, archived=False):
+        if not habit.is_due(today) or local_date(habit.created_at, tz) > today:
+            continue
+        _, created = HabitLog.objects.get_or_create(habit=habit, date=today)
+        if not created:
+            continue
+        habit = Habit.objects.prefetch_related("logs", "achievements").get(pk=habit.pk)
+        streaks = _streak_map([habit], request)
+        new_badge = goals.sync(habit, streaks[habit.id][0], today)
+        habit = Habit.objects.prefetch_related("logs", "achievements").get(pk=habit.pk)
+        done.append({
+            "habit": HabitSerializer(habit, context={"request": request, "streaks": streaks}).data,
+            "new_achievement": goals.badge_json(new_badge) if new_badge else None,
+        })
+    return done
 
 
 def _save(game, rec, created, score, today):

@@ -6,6 +6,7 @@ GAMES = {
     "memory": (True, 3_000, 3_600_000),   # ms to match all 8 pairs
     "numbers": (True, 3_000, 3_600_000),  # ms to tap 1..25 in order
     "colors": (False, 0, 500),            # points in a 45 s colour-word round
+    "sudoku": (True, 20_000, 86_400_000), # ms to solve one puzzle
 }
 
 

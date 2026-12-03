@@ -3,7 +3,7 @@ import re
 from rest_framework import serializers
 
 from . import goals
-from .models import Habit
+from .models import GAME_CHOICES, Habit
 from django.utils.translation import gettext as _
 
 HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -17,13 +17,14 @@ class HabitSerializer(serializers.ModelSerializer):
     goal_reached = serializers.SerializerMethodField()
     next_goal = serializers.SerializerMethodField()
     badges = serializers.SerializerMethodField()
+    game = serializers.ChoiceField(choices=GAME_CHOICES, allow_null=True, required=False)
 
     class Meta:
         model = Habit
         fields = [
             "id", "name", "emoji", "color", "schedule_type", "weekdays",
             "archived", "created_at", "current_streak", "best_streak",
-            "goal_days", "goal_progress", "goal_reached", "next_goal", "badges",
+            "goal_days", "goal_progress", "goal_reached", "next_goal", "badges", "game",
         ]
         read_only_fields = ["id", "created_at", "current_streak", "best_streak"]
 
