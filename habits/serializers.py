@@ -2,6 +2,7 @@ import re
 
 from rest_framework import serializers
 
+from . import goals
 from .models import Habit
 from django.utils.translation import gettext as _
 
@@ -11,14 +12,36 @@ HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 class HabitSerializer(serializers.ModelSerializer):
     current_streak = serializers.SerializerMethodField()
     best_streak = serializers.SerializerMethodField()
+    goal_days = serializers.IntegerField(min_value=1, max_value=goals.MAX_GOAL, allow_null=True, required=False)
+    goal_progress = serializers.SerializerMethodField()
+    goal_reached = serializers.SerializerMethodField()
+    next_goal = serializers.SerializerMethodField()
+    badges = serializers.SerializerMethodField()
 
     class Meta:
         model = Habit
         fields = [
             "id", "name", "emoji", "color", "schedule_type", "weekdays",
             "archived", "created_at", "current_streak", "best_streak",
+            "goal_days", "goal_progress", "goal_reached", "next_goal", "badges",
         ]
         read_only_fields = ["id", "created_at", "current_streak", "best_streak"]
+
+    def _badge_days(self, habit):
+        # Uses prefetched achievements when the view provides them.
+        return sorted(a.goal_days for a in habit.achievements.all())
+
+    def get_goal_progress(self, habit):
+        return min(self.get_current_streak(habit), habit.goal_days) if habit.goal_days else None
+
+    def get_goal_reached(self, habit):
+        return bool(habit.goal_days) and habit.goal_days in self._badge_days(habit)
+
+    def get_next_goal(self, habit):
+        return goals.next_goal(habit.goal_days)
+
+    def get_badges(self, habit):
+        return [{"goal_days": d, "tier": goals.tier(d)} for d in self._badge_days(habit)]
 
     def _streaks(self, habit):
         # Views put precomputed streaks into context["streaks"] = {habit_id: (current, best)}.

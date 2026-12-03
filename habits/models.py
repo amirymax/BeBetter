@@ -17,6 +17,7 @@ class Habit(models.Model):
     schedule_type = models.CharField(max_length=10, choices=SCHEDULE_CHOICES, default=SCHEDULE_DAILY)
     weekdays = models.JSONField(default=list, blank=True)  # 0=Mon .. 6=Sun, used when schedule_type="weekdays"
     archived = models.BooleanField(default=False)
+    goal_days = models.PositiveSmallIntegerField(null=True, blank=True)  # target streak (scheduled days in a row)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -47,3 +48,22 @@ class HabitLog(models.Model):
 
     def __str__(self):
         return f"{self.habit.name} @ {self.date}"
+
+
+class Achievement(models.Model):
+    """A badge: the habit's streak reached a goal the user set. Kept even if the habit is deleted."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="achievements")
+    habit = models.ForeignKey(Habit, null=True, blank=True, on_delete=models.SET_NULL, related_name="achievements")
+    habit_name = models.CharField(max_length=100)   # snapshot, for when the habit is deleted
+    habit_emoji = models.CharField(max_length=16)
+    goal_days = models.PositiveSmallIntegerField()
+    achieved_on = models.DateField()                # the user's local date
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["habit", "goal_days"], name="unique_achievement_per_goal")]
+
+    def __str__(self):
+        return f"{self.habit_name}: {self.goal_days} days ({self.user})"

@@ -6,8 +6,8 @@ from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
-from . import streaks
-from .models import Habit, HabitLog
+from . import goals, streaks
+from .models import Achievement, Habit, HabitLog
 from .serializers import HabitSerializer, LogSerializer
 from .timezones import local_date, user_today, user_tz
 from django.utils.translation import gettext as _
@@ -42,7 +42,7 @@ class HabitViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "put"]
 
     def get_queryset(self):
-        return Habit.objects.filter(user=self.request.user).prefetch_related("logs")
+        return Habit.objects.filter(user=self.request.user).prefetch_related("logs", "achievements")
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -66,6 +66,9 @@ class HabitViewSet(viewsets.ModelViewSet):
         response = super().update(request, *args, **kwargs)
         habit = self.get_object()
         self._streaks = _streak_map([habit], request)
+        if "goal_days" in request.data:  # a goal at or below the current streak is reached right away
+            goals.sync(habit, self._streaks[habit.id][0], user_today(request))
+            habit = self.get_queryset().get(pk=habit.pk)
         response.data = self.get_serializer(habit).data
         return response
 
@@ -92,7 +95,13 @@ class HabitViewSet(viewsets.ModelViewSet):
 
         habit = self.get_queryset().get(pk=habit.pk)  # refresh prefetched logs
         current, best = _streak_map([habit], request)[habit.id]
-        return Response({"date": day.isoformat(), "done": done, "current_streak": current, "best_streak": best})
+        new_badge = goals.sync(habit, current, today)
+        return Response({
+            "date": day.isoformat(), "done": done, "current_streak": current, "best_streak": best,
+            "goal_days": habit.goal_days,
+            "goal_progress": min(current, habit.goal_days) if habit.goal_days else None,
+            "new_achievement": goals.badge_json(new_badge) if new_badge else None,  # show a celebration
+        })
 
     @action(detail=True, methods=["get"])
     def stats(self, request, pk=None):
@@ -115,7 +124,7 @@ def today_view(request):
     tz = user_tz(request)
 
     habits = [
-        h for h in Habit.objects.filter(user=request.user, archived=False).prefetch_related("logs")
+        h for h in Habit.objects.filter(user=request.user, archived=False).prefetch_related("logs", "achievements")
         if h.is_due(day) and local_date(h.created_at, tz) <= day
     ]
     streak_map = _streak_map(habits, request)
@@ -124,3 +133,9 @@ def today_view(request):
         {"habit": HabitSerializer(h, context=context).data, "done": day in _done_dates(h)}
         for h in habits
     ])
+
+
+@api_view(["GET"])
+def achievements_view(request):
+    """All badges the user earned, newest first."""
+    return Response([goals.badge_json(a) for a in Achievement.objects.filter(user=request.user)])

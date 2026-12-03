@@ -120,7 +120,8 @@ def test_log_toggle_updates_streak(api):
     res = client.put(f"/api/habits/{habit.id}/logs/{yesterday}/", {"done": True}, format="json")
     assert res.status_code == 200 and res.data["current_streak"] == 1
     res = client.put(f"/api/habits/{habit.id}/logs/{today}/", {"done": True}, format="json")
-    assert res.data == {"date": today.isoformat(), "done": True, "current_streak": 2, "best_streak": 2}
+    assert res.data == {"date": today.isoformat(), "done": True, "current_streak": 2, "best_streak": 2,
+                        "goal_days": None, "goal_progress": None, "new_achievement": None}
 
     # idempotent
     client.put(f"/api/habits/{habit.id}/logs/{today}/", {"done": True}, format="json")

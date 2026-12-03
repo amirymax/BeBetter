@@ -34,16 +34,21 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | POST | `/api/auth/logout/` | | 204 |
 | GET / PATCH / DELETE | `/api/auth/me/` | PATCH: `first_name?, username?, password?`; DELETE: `password, unsubscribe?` (true = also remove from the bot mailing list) | `User` (`id, username, first_name, telegram_username`) |
 | GET | `/api/habits/?archived=false\|true` | | `Habit[]` |
-| POST | `/api/habits/` | `name, emoji, color, schedule_type, weekdays` | `Habit` |
+| POST | `/api/habits/` | `name, emoji, color, schedule_type, weekdays, goal_days?` | `Habit` |
 | GET / PATCH / DELETE | `/api/habits/{id}/` | | `Habit` |
 | GET | `/api/today/?date=YYYY-MM-DD` | | `[{habit, done}]` |
-| PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak}` |
+| PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak, goal_days, goal_progress, new_achievement}` — `new_achievement` is a `Badge` the moment a goal is reached, else `null` |
 | GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
+| GET | `/api/achievements/` | | `Badge[]` newest first: `{id, habit_id (null if the habit was deleted), habit_name, emoji, goal_days, tier, achieved_on, next_goal}` |
 | GET / PATCH | `/api/reminders/` | PATCH: `enabled?` (bot), `push_enabled?` (browser), `interval_hours? (2\|3\|4\|6), start_hour?, end_hour? (0–23, local time), timezone?` | `{enabled, push_enabled, interval_hours, start_hour, end_hour, timezone, telegram_connected, push_available, push_devices}` |
 | GET | `/api/push/key/` (no auth) | | `{public_key}` — VAPID key for `PushManager.subscribe({applicationServerKey})`; `null` if push is not configured |
 | POST | `/api/push/subscribe/` | `PushSubscription.toJSON()` = `{endpoint, keys: {p256dh, auth}}` | 201 new / 200 already known |
 | POST | `/api/push/unsubscribe/` | `endpoint` | 204 |
 | POST | `/api/push/test/` | | `{sent}` — test notification to all of the user's devices |
+
+`Habit` = `{id, name, emoji, color, schedule_type, weekdays, archived, created_at, current_streak, best_streak, goal_days, goal_progress, goal_reached, next_goal, badges[{goal_days, tier}]}`.
+
+Goals: `goal_days` (1–365 or `null`) = keep the habit N scheduled days in a row (the current streak). When the streak reaches it, the user earns a badge (once per habit and goal); unticking the same day takes it back, a later broken streak doesn't. Setting a goal at or below the current streak earns it right away. Suggested goals: 7, 14, 21, 30, 60, 100; `next_goal` is the one to offer after the current goal. Badge `tier`: bronze < 14 days, silver 14–29, gold 30–99, diamond 100+.
 
 Usernames are case-insensitive and stored in lowercase ("Amiri" → "amiri"); login and reset accept any case.
 
