@@ -9,12 +9,16 @@ GAMES = {
     "sudoku": (True, 20_000, 86_400_000), # ms to solve one puzzle
 }
 
+# Games with difficulty levels keep a separate record per level; the others use level "".
+LEVELS = {"sudoku": ["easy", "medium", "hard"]}
+
 
 class GameRecord(models.Model):
     """A user's personal results in one mini game. Just for fun: never part of the ranking."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="game_records")
     game = models.CharField(max_length=20, choices=[(g, g) for g in GAMES])
+    level = models.CharField(max_length=10, blank=True, default="")
     best = models.PositiveIntegerField()
     plays = models.PositiveIntegerField(default=0)
     # Best result of the user's local day `today_date`
@@ -24,7 +28,7 @@ class GameRecord(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["user", "game"], name="games_one_record_per_game")]
+        constraints = [models.UniqueConstraint(fields=["user", "game", "level"], name="games_one_record_per_game_level")]
 
     def __str__(self):
-        return f"{self.user} {self.game}: {self.best}"
+        return f"{self.user} {self.game}{f' ({self.level})' if self.level else ''}: {self.best}"

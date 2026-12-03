@@ -19,8 +19,10 @@ def client():
 
 def test_list_before_playing(client):
     res = client.get("/api/games/").data
-    assert [g["game"] for g in res] == ["memory", "numbers", "colors", "sudoku"]
-    assert res[0] == {"game": "memory", "lower_is_better": True, "best": None, "today_best": None, "last": None, "plays": 0}
+    assert [(g["game"], g["level"]) for g in res] == [
+        ("memory", None), ("numbers", None), ("colors", None), ("sudoku", "easy"), ("sudoku", "medium"), ("sudoku", "hard")]
+    assert res[0] == {"game": "memory", "level": None, "lower_is_better": True, "best": None, "today_best": None,
+                      "last": None, "plays": 0}
     assert res[2]["lower_is_better"] is False
 
 
@@ -89,3 +91,16 @@ def test_habit_game_field_via_api(client):
     r = client.patch(f"/api/habits/{r.data['id']}/", {"game": None}, format="json")
     assert r.data["game"] is None
     assert client.post("/api/habits/", {"name": "Plain"}, format="json").data["game"] is None
+
+
+def test_sudoku_bests_are_per_level(client):
+    r = client.post("/api/games/sudoku/", {"score": 300000, "level": "easy"}, format="json").data
+    assert r["level"] == "easy" and r["new_best"]
+    r = client.post("/api/games/sudoku/", {"score": 900000, "level": "hard"}, format="json").data
+    assert r["level"] == "hard" and r["new_best"] and r["best"] == 900000
+    r = client.post("/api/games/sudoku/", {"score": 600000}, format="json").data  # old clients: medium
+    assert r["level"] == "medium"
+    res = {g["level"]: g["best"] for g in client.get("/api/games/").data if g["game"] == "sudoku"}
+    assert res == {"easy": 300000, "medium": 600000, "hard": 900000}
+    assert client.post("/api/games/sudoku/", {"score": 60000, "level": "expert"}, format="json").status_code == 400
+    assert client.post("/api/games/colors/", {"score": 5, "level": "easy"}, format="json").status_code == 400
