@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'analytics',
     'reminders',
     'ranking',
+    'games',
 ]
 
 MIDDLEWARE = [

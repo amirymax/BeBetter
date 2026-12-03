@@ -21,6 +21,7 @@ urlpatterns = [
     path('api/auth/', include('accounts.api_urls')),
     path('api/', include('habits.urls')),
     path('api/', include('reminders.urls')),
-    path('api/', include('ranking.urls')),  # opt-in leaderboard  # bot reminder settings
+    path('api/', include('ranking.urls')),  # opt-in leaderboard
+    path('api/', include('games.urls')),  # mini games: personal bests
     path('', include('accounts.urls')),
 ]

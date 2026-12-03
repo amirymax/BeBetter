@@ -1,0 +1,29 @@
+from django.conf import settings
+from django.db import models
+
+# game key → (lower score is better?, smallest valid score, largest valid score)
+GAMES = {
+    "memory": (True, 3_000, 3_600_000),   # ms to match all 8 pairs
+    "numbers": (True, 3_000, 3_600_000),  # ms to tap 1..25 in order
+    "colors": (False, 0, 500),            # points in a 45 s colour-word round
+}
+
+
+class GameRecord(models.Model):
+    """A user's personal results in one mini game. Just for fun: never part of the ranking."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="game_records")
+    game = models.CharField(max_length=20, choices=[(g, g) for g in GAMES])
+    best = models.PositiveIntegerField()
+    plays = models.PositiveIntegerField(default=0)
+    # Best result of the user's local day `today_date`
+    today_best = models.PositiveIntegerField()
+    today_date = models.DateField()
+    last = models.PositiveIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "game"], name="games_one_record_per_game")]
+
+    def __str__(self):
+        return f"{self.user} {self.game}: {self.best}"
