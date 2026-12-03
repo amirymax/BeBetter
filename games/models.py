@@ -7,10 +7,14 @@ GAMES = {
     "numbers": (True, 3_000, 3_600_000),  # ms to tap 1..25 in order
     "colors": (False, 0, 500),            # points in a 45 s colour-word round
     "sudoku": (True, 20_000, 86_400_000), # ms to solve one puzzle
+    "jigsaw": (True, 3_000, 86_400_000),  # ms to finish one jigsaw level
 }
 
 # Games with difficulty levels keep a separate record per level; the others use level "".
 LEVELS = {"sudoku": ["easy", "medium", "hard"]}
+# Games whose levels are a numbered progression (one record per level, shown by their own endpoint);
+# /api/games/ lists them as one summary entry.
+PROGRESSION = {"jigsaw"}
 
 
 class GameRecord(models.Model):

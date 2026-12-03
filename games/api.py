@@ -9,7 +9,8 @@ from habits.serializers import HabitSerializer
 from habits.timezones import local_date, user_today, user_tz
 from habits.views import _streak_map
 
-from .models import GAMES, LEVELS, GameRecord
+from . import jigsaw
+from .models import GAMES, LEVELS, PROGRESSION, GameRecord
 
 
 def _better(game, a, b) -> bool:
@@ -37,10 +38,37 @@ def games(request):
     """
     GET → [{game, level, lower_is_better, best, today_best, last, plays}]: one entry per game,
     or per level for games with levels (sudoku: easy, medium, hard). Nulls before the first play.
+    Progression games (jigsaw) are one summary entry: plays summed, bests per level come from their own endpoint.
     """
     today = user_today(request)
-    recs = {(r.game, r.level): r for r in GameRecord.objects.filter(user=request.user)}
-    return Response([_json(g, recs.get((g, lv)), today, lv) for g in GAMES for lv in LEVELS.get(g, [""])])
+    rows = list(GameRecord.objects.filter(user=request.user))
+    recs = {(r.game, r.level): r for r in rows}
+    out = []
+    for g in GAMES:
+        if g in PROGRESSION:
+            out.append({**_json(g, None, today), "plays": sum(r.plays for r in rows if r.game == g)})
+        else:
+            out.extend(_json(g, recs.get((g, lv)), today, lv) for lv in LEVELS.get(g, [""]))
+    return Response(out)
+
+
+def _jigsaw_solved(user) -> set[int]:
+    return {int(lv) for lv in GameRecord.objects.filter(user=user, game="jigsaw").values_list("level", flat=True)}
+
+
+@api_view(["GET"])
+def jigsaw_levels(request):
+    """
+    GET → {total, solved, levels[{level, grid, image, thumb, author, source, unlocked, best, plays}]}.
+    Level 1 is open; each solved level opens the next one.
+    """
+    recs = {int(r.level): r for r in GameRecord.objects.filter(user=request.user, game="jigsaw")}
+    levels = []
+    for n in range(1, jigsaw.level_count() + 1):
+        r = recs.get(n)
+        levels.append({**jigsaw.level_json(n), "unlocked": n == 1 or (n - 1) in recs,
+                       "best": r.best if r else None, "plays": r.plays if r else 0})
+    return Response({"total": len(levels), "solved": len(recs), "levels": levels})
 
 
 @api_view(["POST"])
@@ -59,6 +87,16 @@ def play(request, game):
         level = level or "medium"  # clients from before levels existed played medium
         if level not in levels:
             raise ValidationError({"level": [f"Must be one of: {', '.join(levels)}."]})
+    elif game in PROGRESSION:
+        try:
+            n = int(level)
+        except (TypeError, ValueError):
+            n = 0
+        if not 1 <= n <= jigsaw.level_count():
+            raise ValidationError({"level": [f"Must be a level from 1 to {jigsaw.level_count()}."]})
+        if n > 1 and (n - 1) not in _jigsaw_solved(request.user):
+            raise ValidationError({"level": ["Solve the previous level first."]})
+        level = str(n)
     elif level:
         raise ValidationError({"level": ["This game has no levels."]})
 

@@ -2,7 +2,7 @@ from django.conf import settings
 from django.db import models
 
 
-GAME_CHOICES = [("memory", "Memory match"), ("numbers", "Number rush"), ("colors", "Color words"), ("sudoku", "Sudoku")]
+GAME_CHOICES = [("memory", "Memory match"), ("numbers", "Number rush"), ("colors", "Color words"), ("sudoku", "Sudoku"), ("jigsaw", "Jigsaw")]
 
 
 class Habit(models.Model):

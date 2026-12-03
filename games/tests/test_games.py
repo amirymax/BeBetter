@@ -20,7 +20,8 @@ def client():
 def test_list_before_playing(client):
     res = client.get("/api/games/").data
     assert [(g["game"], g["level"]) for g in res] == [
-        ("memory", None), ("numbers", None), ("colors", None), ("sudoku", "easy"), ("sudoku", "medium"), ("sudoku", "hard")]
+        ("memory", None), ("numbers", None), ("colors", None), ("sudoku", "easy"), ("sudoku", "medium"), ("sudoku", "hard"),
+        ("jigsaw", None)]
     assert res[0] == {"game": "memory", "level": None, "lower_is_better": True, "best": None, "today_best": None,
                       "last": None, "plays": 0}
     assert res[2]["lower_is_better"] is False
@@ -104,3 +105,38 @@ def test_sudoku_bests_are_per_level(client):
     assert res == {"easy": 300000, "medium": 600000, "hard": 900000}
     assert client.post("/api/games/sudoku/", {"score": 60000, "level": "expert"}, format="json").status_code == 400
     assert client.post("/api/games/colors/", {"score": 5, "level": "easy"}, format="json").status_code == 400
+
+
+def test_jigsaw_levels_unlock_one_by_one(client):
+    res = client.get("/api/games/jigsaw/levels/").data
+    assert res["total"] == 50 and res["solved"] == 0
+    first, second = res["levels"][0], res["levels"][1]
+    assert first["unlocked"] and not second["unlocked"]
+    assert first["grid"] == 3 and res["levels"][-1]["grid"] == 8
+    assert [lv["grid"] for lv in res["levels"]] == sorted(lv["grid"] for lv in res["levels"])  # never fewer pieces later
+    assert first["image"] == "/static/jigsaw/01.jpg" and first["thumb"] == "/static/jigsaw/thumbs/01.jpg"
+    assert first["author"]
+
+    assert client.post("/api/games/jigsaw/", {"score": 30000, "level": 2}, format="json").status_code == 400  # locked
+    assert client.post("/api/games/jigsaw/", {"score": 30000}, format="json").status_code == 400  # no level
+    assert client.post("/api/games/jigsaw/", {"score": 30000, "level": 51}, format="json").status_code == 400
+    r = client.post("/api/games/jigsaw/", {"score": 30000, "level": 1}, format="json").data
+    assert r["level"] == "1" and r["new_best"]
+    assert client.post("/api/games/jigsaw/", {"score": 60000, "level": "2"}, format="json").status_code == 200
+
+    res = client.get("/api/games/jigsaw/levels/").data
+    assert res["solved"] == 2 and res["levels"][2]["unlocked"] and not res["levels"][3]["unlocked"]
+    assert res["levels"][0]["best"] == 30000
+    summary = [g for g in client.get("/api/games/").data if g["game"] == "jigsaw"]
+    assert len(summary) == 1 and summary[0]["plays"] == 2
+
+
+def test_every_jigsaw_photo_exists():
+    from pathlib import Path
+
+    from games import jigsaw
+
+    root = Path(jigsaw.__file__).parent / "static" / "jigsaw"
+    for p in jigsaw.photos():
+        assert (root / p["file"]).is_file() and (root / "thumbs" / p["file"]).is_file()
+        assert p["author"] and p["source"].startswith("https://unsplash.com/")
