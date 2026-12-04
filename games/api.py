@@ -1,4 +1,9 @@
+import uuid
+from datetime import timedelta
+
+from django.contrib.auth.models import User
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
@@ -10,7 +15,17 @@ from habits.timezones import local_date, user_today, user_tz
 from habits.views import _streak_map
 
 from . import jigsaw
-from .models import GAMES, LEVELS, PROGRESSION, GameRecord
+from ranking.api import _name
+from ranking.models import RankingProfile
+
+from .models import GAMES, LEVELS, PROGRESSION, GameRecord, GameSession
+
+# Server-side check of a result (see GameSession)
+SESSION_TTL = timedelta(hours=25)
+NETWORK_ALLOWANCE_MS = 3000  # the app's clock starts a moment after the server's, and the result arrives a moment later
+COLORS_ROUND_MS = 45_000
+MAX_OPEN_SESSIONS = 20
+TOP = 50
 
 
 def _better(game, a, b) -> bool:
@@ -71,16 +86,8 @@ def jigsaw_levels(request):
     return Response({"total": len(levels), "solved": len(recs), "levels": levels})
 
 
-@api_view(["POST"])
-def play(request, game):
-    """POST {score, level?} (level required-ish for sudoku: easy|medium|hard, default medium) → the game's record, new_best / new_today_best flags and completed_habits (habits linked to the game, ticked now)."""
-    if game not in GAMES:
-        raise NotFound()
-    _, lo, hi = GAMES[game]
-    score = request.data.get("score")
-    if isinstance(score, bool) or not isinstance(score, int) or not lo <= score <= hi:
-        raise ValidationError({"score": [f"Must be a whole number from {lo} to {hi}."]})
-
+def _level(request, game) -> str:
+    """The request's level for this game, validated (jigsaw: must be unlocked)."""
     levels = LEVELS.get(game)
     level = request.data.get("level") or ""
     if levels:
@@ -99,15 +106,134 @@ def play(request, game):
         level = str(n)
     elif level:
         raise ValidationError({"level": ["This game has no levels."]})
+    return level
+
+
+@api_view(["POST"])
+def start(request, game):
+    """POST {level?} when the round's clock starts → {session}. Send the session with the result to get on the game board."""
+    if game not in GAMES:
+        raise NotFound()
+    level = _level(request, game)
+    mine = GameSession.objects.filter(user=request.user)
+    mine.filter(started_at__lt=timezone.now() - SESSION_TTL).delete()
+    keep = list(mine.order_by("-started_at").values_list("pk", flat=True)[:MAX_OPEN_SESSIONS - 1])
+    mine.exclude(pk__in=keep).delete()
+    session = GameSession.objects.create(user=request.user, game=game, level=level)
+    return Response({"session": str(session.id)}, status=201)
+
+
+def _ranked_score(request, game, level, score):
+    """
+    The result as the server can vouch for it, or None (no or unknown session: kept as a personal result only).
+    Timed games: never faster than the time since the session started, minus a small allowance for the network.
+    Colours: only counts when the round really lasted its 45 seconds.
+    """
+    try:
+        sid = uuid.UUID(str(request.data.get("session")))
+    except ValueError:
+        return None
+    session = GameSession.objects.filter(pk=sid, user=request.user, game=game, level=level).first()
+    if session is None:
+        return None
+    session.delete()
+    elapsed = (timezone.now() - session.started_at).total_seconds() * 1000
+    if elapsed > SESSION_TTL.total_seconds() * 1000:
+        return None
+    lower, _, hi = GAMES[game]
+    if lower:
+        ranked = max(score, round(elapsed) - NETWORK_ALLOWANCE_MS)
+        return ranked if ranked <= hi else None
+    return score if elapsed >= COLORS_ROUND_MS - NETWORK_ALLOWANCE_MS else None
+
+
+@api_view(["POST"])
+def play(request, game):
+    """
+    POST {score, level?, session?} (level required-ish for sudoku: easy|medium|hard, default medium)
+    → the game's record, new_best / new_today_best flags, ranked (the checked result or null), new_ranked_best,
+    and completed_habits (habits linked to the game, ticked now).
+    """
+    if game not in GAMES:
+        raise NotFound()
+    _, lo, hi = GAMES[game]
+    score = request.data.get("score")
+    if isinstance(score, bool) or not isinstance(score, int) or not lo <= score <= hi:
+        raise ValidationError({"score": [f"Must be a whole number from {lo} to {hi}."]})
+    level = _level(request, game)
 
     today = user_today(request)
     with transaction.atomic():
+        ranked = _ranked_score(request, game, level, score)
         rec, created = GameRecord.objects.select_for_update().get_or_create(
             user=request.user, game=game, level=level,
             defaults={"best": score, "today_best": score, "today_date": today, "last": score})
+        new_ranked = ranked is not None and (rec.ranked_best is None or _better(game, ranked, rec.ranked_best))
+        if new_ranked:
+            rec.ranked_best = ranked
         data = _save(game, rec, created, score, today, level)
+        data["ranked"] = ranked
+        data["new_ranked_best"] = new_ranked
         data["completed_habits"] = _tick_linked_habits(request, game, today)
     return Response(data)
+
+
+def _rank(rows, key):
+    """rows sorted best first → [(rank, row)]; rows with an equal key share a rank (1, 2, 2, 4)."""
+    out, rank, prev = [], 0, object()
+    for i, row in enumerate(rows, start=1):
+        if key(row) != prev:
+            rank, prev = i, key(row)
+        out.append((rank, row))
+    return out
+
+
+@api_view(["GET"])
+def ranking(request):
+    """
+    GET ?game=memory|numbers|colors|sudoku|jigsaw&level= (sudoku: easy|medium|hard, default medium)
+    → {game, level, lower_is_better, top[{rank, name, username, score, levels, is_me}], me{rank, score, levels, visible}, participants}.
+    Only people who joined the ranking (the same opt-in as the habit ranking) and only checked results (ranked_best).
+    score: the best checked result (ms or points); jigsaw: levels = levels solved with a checked time, score = their total time
+    (more levels first, then the shorter total). levels is null for the other games.
+    """
+    game = request.query_params.get("game", "")
+    if game not in GAMES:
+        raise ValidationError({"game": [f"Must be one of: {', '.join(GAMES)}."]})
+    level = ""
+    if game in LEVELS:
+        level = request.query_params.get("level") or "medium"
+        if level not in LEVELS[game]:
+            raise ValidationError({"level": [f"Must be one of: {', '.join(LEVELS[game])}."]})
+    lower = GAMES[game][0]
+    me = request.user.pk
+    visible_ids = set(RankingProfile.objects.filter(visible=True, user__is_active=True).values_list("user_id", flat=True))
+    am_visible = me in visible_ids
+
+    recs = GameRecord.objects.filter(game=game, ranked_best__isnull=False, user_id__in=visible_ids | {me})
+    if game in PROGRESSION:
+        agg = {}
+        for uid, best in recs.values_list("user_id", "ranked_best"):
+            n, total = agg.get(uid, (0, 0))
+            agg[uid] = (n + 1, total + best)
+        scores = {uid: {"levels": n, "score": total} for uid, (n, total) in agg.items()}
+        order = lambda uid: (-scores[uid]["levels"], scores[uid]["score"])  # noqa: E731
+    else:
+        scores = {uid: {"levels": None, "score": best} for uid, best in recs.filter(level=level).values_list("user_id", "ranked_best")}
+        order = lambda uid: scores[uid]["score"] if lower else -scores[uid]["score"]  # noqa: E731
+
+    board = _rank(sorted((uid for uid in scores if uid in visible_ids), key=lambda uid: (order(uid), uid)), order)
+    users = {u.pk: u for u in User.objects.filter(pk__in=[uid for _, uid in board[:TOP]])}
+    mine = scores.get(me, {"levels": 0 if game in PROGRESSION else None, "score": None})
+    return Response({
+        "game": game,
+        "level": level or None,
+        "lower_is_better": lower,
+        "top": [{"rank": r, "name": _name(users[uid]), "username": users[uid].username, **scores[uid], "is_me": uid == me}
+                for r, uid in board[:TOP] if uid in users],
+        "me": {"rank": next((r for r, uid in board if uid == me), None), **mine, "visible": am_visible},
+        "participants": len(board),
+    })
 
 
 def _tick_linked_habits(request, game, today):

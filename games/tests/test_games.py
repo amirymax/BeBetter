@@ -140,3 +140,121 @@ def test_every_jigsaw_photo_exists():
     for p in jigsaw.photos():
         assert (root / p["file"]).is_file() and (root / "thumbs" / p["file"]).is_file()
         assert p["author"] and p["source"].startswith("https://unsplash.com/")
+
+
+# --- checked results and game boards ---
+
+from datetime import timedelta  # noqa: E402
+
+from django.utils import timezone  # noqa: E402
+
+from games.models import GameSession  # noqa: E402
+from ranking.models import RankingProfile  # noqa: E402
+
+
+def _start(c, game, level=None, ago_ms=0):
+    r = c.post(f"/api/games/{game}/start/", {"level": level} if level else {}, format="json")
+    assert r.status_code == 201
+    GameSession.objects.filter(pk=r.data["session"]).update(started_at=timezone.now() - timedelta(milliseconds=ago_ms))
+    return r.data["session"]
+
+
+def _user(name, visible=True):
+    u = User.objects.create_user(name, password="x", first_name=name.title())
+    RankingProfile.objects.create(user=u, visible=visible)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {Token.objects.create(user=u).key}")
+    return c
+
+
+def test_without_session_result_is_personal_only(client):
+    r = client.post("/api/games/memory/", {"score": 20000}, format="json").data
+    assert r["best"] == 20000 and r["ranked"] is None and not r["new_ranked_best"]
+
+
+def test_honest_timed_result_is_ranked_as_is(client):
+    sid = _start(client, "memory", ago_ms=21000)
+    r = client.post("/api/games/memory/", {"score": 20000, "session": sid}, format="json").data
+    assert r["ranked"] == 20000 and r["new_ranked_best"]
+    # the session is used up
+    assert client.post("/api/games/memory/", {"score": 19000, "session": sid}, format="json").data["ranked"] is None
+
+
+def test_faked_fast_time_is_ranked_with_real_elapsed_time(client):
+    sid = _start(client, "numbers", ago_ms=60000)
+    r = client.post("/api/games/numbers/", {"score": 5000, "session": sid}, format="json").data
+    assert r["best"] == 5000  # personal record keeps what the app said
+    assert 56000 <= r["ranked"] <= 58000  # the board gets the real time, minus the allowance
+
+
+def test_colors_round_must_last(client):
+    sid = _start(client, "colors", ago_ms=10000)
+    assert client.post("/api/games/colors/", {"score": 80, "session": sid}, format="json").data["ranked"] is None
+    sid = _start(client, "colors", ago_ms=45500)
+    assert client.post("/api/games/colors/", {"score": 80, "session": sid}, format="json").data["ranked"] == 80
+
+
+def test_session_must_match_game_level_and_user(client):
+    sid = _start(client, "sudoku", "easy", ago_ms=300000)
+    assert client.post("/api/games/sudoku/", {"score": 290000, "level": "hard", "session": sid}, format="json").data["ranked"] is None
+    other = _user("bob")
+    assert other.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": sid}, format="json").data["ranked"] is None
+    assert client.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": "nope"}, format="json").data["ranked"] is None
+    r = client.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": sid}, format="json").data
+    assert 296000 <= r["ranked"] <= 298000
+
+
+def test_old_sessions_expire_and_are_capped(client):
+    sid = _start(client, "memory", ago_ms=26 * 3600 * 1000)
+    assert client.post("/api/games/memory/", {"score": 20000, "session": sid}, format="json").data["ranked"] is None
+    for _ in range(25):
+        _start(client, "memory")
+    assert GameSession.objects.filter(user=client.user).count() == 20
+
+
+def test_jigsaw_start_needs_unlocked_level(client):
+    assert client.post("/api/games/jigsaw/start/", {"level": 2}, format="json").status_code == 400
+    assert client.post("/api/games/jigsaw/start/", {"level": 1}, format="json").status_code == 201
+
+
+def test_game_board(client):
+    RankingProfile.objects.create(user=client.user, visible=False)
+    bob, cat, dan = _user("bob"), _user("cat"), _user("dan", visible=False)
+    for c, ms in [(client, 30000), (bob, 20000), (cat, 20000), (dan, 10000)]:
+        sid = _start(c, "memory", ago_ms=ms)
+        c.post("/api/games/memory/", {"score": ms, "session": sid}, format="json")
+    _user("eve").post("/api/games/memory/", {"score": 5000}, format="json")  # unchecked: not on the board
+
+    res = client.get("/api/games/ranking/?game=memory").data
+    assert [(r["rank"], r["username"], r["score"]) for r in res["top"]] == [(1, "bob", 20000), (1, "cat", 20000)]
+    assert res["me"] == {"rank": None, "score": 30000, "levels": None, "visible": False}
+    assert res["participants"] == 2 and res["lower_is_better"]
+
+    client.patch("/api/ranking/", {"visible": True}, format="json")
+    res = client.get("/api/games/ranking/?game=memory").data
+    assert [r["rank"] for r in res["top"]] == [1, 1, 3] and res["top"][2]["is_me"] and res["me"]["rank"] == 3
+
+
+def test_colors_board_higher_wins_and_sudoku_levels(client):
+    bob, cat = _user("bob"), _user("cat")
+    for c, pts in [(bob, 40), (cat, 60)]:
+        sid = _start(c, "colors", ago_ms=46000)
+        c.post("/api/games/colors/", {"score": pts, "session": sid}, format="json")
+    assert [r["username"] for r in client.get("/api/games/ranking/?game=colors").data["top"]] == ["cat", "bob"]
+
+    sid = _start(bob, "sudoku", "hard", ago_ms=100000)
+    bob.post("/api/games/sudoku/", {"score": 99000, "level": "hard", "session": sid}, format="json")
+    assert client.get("/api/games/ranking/?game=sudoku&level=hard").data["top"][0]["username"] == "bob"
+    assert client.get("/api/games/ranking/?game=sudoku").data["top"] == []  # medium
+    assert client.get("/api/games/ranking/?game=sudoku&level=x").status_code == 400
+    assert client.get("/api/games/ranking/?game=chess").status_code == 400
+
+
+def test_jigsaw_board_more_levels_then_less_time(client):
+    bob, cat = _user("bob"), _user("cat")
+    for c, times in [(bob, [10000, 10000]), (cat, [5000])]:
+        for lv, ms in enumerate(times, start=1):
+            sid = _start(c, "jigsaw", lv, ago_ms=ms)
+            c.post("/api/games/jigsaw/", {"score": ms, "level": lv, "session": sid}, format="json")
+    top = client.get("/api/games/ranking/?game=jigsaw").data["top"]
+    assert [(r["username"], r["levels"], r["score"]) for r in top] == [("bob", 2, 20000), ("cat", 1, 5000)]
