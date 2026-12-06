@@ -23,21 +23,30 @@ def next_goal(days: int | None) -> int | None:
 
 def sync(habit, current_streak: int, today) -> Achievement | None:
     """
-    Awards the badge when the current streak reaches the habit's goal; returns it if new.
-    Unticking on the same day takes back a badge earned today.
+    Awards the badge when the current streak reaches the habit's goal, then moves the goal on to
+    the next one (7 → 14 → 21 → 30 → 60 → 100 → 200 …); the streak keeps counting toward it.
+    Returns the badge if new. Unticking on the same day takes back badges earned today and puts
+    the goal back.
     """
+    taken = Achievement.objects.filter(habit=habit, achieved_on=today, goal_days__gt=current_streak)
+    back = min((a.goal_days for a in taken), default=None)
+    if back is not None:
+        taken.delete()
+        habit.goal_days = back
+        habit.save(update_fields=["goal_days"])
     goal = habit.goal_days
-    if not goal:
+    if not goal or current_streak < goal:
         return None
-    if current_streak >= goal:
-        badge, created = Achievement.objects.get_or_create(
-            habit=habit, goal_days=goal,
-            defaults={"user_id": habit.user_id, "habit_name": habit.name, "habit_emoji": habit.emoji,
-                      "achieved_on": today},
-        )
-        return badge if created else None
-    Achievement.objects.filter(habit=habit, goal_days=goal, achieved_on=today).delete()
-    return None
+    badge, created = Achievement.objects.get_or_create(
+        habit=habit, goal_days=goal,
+        defaults={"user_id": habit.user_id, "habit_name": habit.name, "habit_emoji": habit.emoji,
+                  "achieved_on": today},
+    )
+    nxt = next_goal(max(goal, current_streak))
+    if nxt:
+        habit.goal_days = nxt
+        habit.save(update_fields=["goal_days"])
+    return badge if created else None
 
 
 def badge_json(a: Achievement) -> dict:

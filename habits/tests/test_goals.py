@@ -47,15 +47,17 @@ def test_reaching_goal_awards_badge_once_and_untick_takes_it_back():
     res = tick(client, habit, today)
     badge = res.data["new_achievement"]
     assert badge["goal_days"] == 3 and badge["tier"] == "bronze" and badge["next_goal"] == 7
-    assert res.data["goal_progress"] == 3
+    # the goal moves on to the next one; the 3 days already count toward it
+    assert res.data["goal_days"] == 7 and res.data["goal_progress"] == 3
     assert tick(client, habit, today).data["new_achievement"] is None  # not twice
 
     got = client.get(f"/api/habits/{habit.pk}/").data
-    assert got["goal_reached"] is True and got["badges"] == [{"goal_days": 3, "tier": "bronze"}]
-    assert client.get("/api/today/").data[0]["habit"]["goal_reached"] is True
+    assert got["goal_days"] == 7 and got["goal_reached"] is False
+    assert got["badges"] == [{"goal_days": 3, "tier": "bronze"}]
 
-    tick(client, habit, today, done=False)  # changed their mind today
+    res = tick(client, habit, today, done=False)  # changed their mind today
     assert not Achievement.objects.exists()
+    assert res.data["goal_days"] == 3 and res.data["goal_progress"] == 2  # goal put back
 
 
 def test_badge_kept_when_streak_breaks_later_and_next_goal():
@@ -71,7 +73,7 @@ def test_badge_kept_when_streak_breaks_later_and_next_goal():
 
     # Setting a goal at or below the current streak (1) is reached immediately.
     res = client.patch(f"/api/habits/{habit.pk}/", {"goal_days": 1}, format="json")
-    assert res.data["goal_reached"] is True
+    assert res.data["goal_days"] == 7  # reached right away, so it moved on
     assert [b["goal_days"] for b in res.data["badges"]] == [1, 2]
 
     res = client.get("/api/achievements/")
@@ -87,3 +89,26 @@ def test_badges_survive_habit_deletion_and_are_private():
     assert len(res.data) == 1 and res.data[0]["habit_id"] is None and res.data[0]["emoji"] == "📖"
     other, _ = make_client("bob")
     assert other.get("/api/achievements/").data == []
+
+
+def test_goal_climbs_through_the_ladder():
+    _, user = make_client()
+    habit = Habit.objects.create(user=user, name="Walk", goal_days=7)
+    start = timezone.localdate()
+    seen = []
+    for n in range(1, 31):  # one more day in a row each day
+        badge = goals.sync(habit, n, start + timedelta(days=n))
+        if badge:
+            seen.append((badge.goal_days, habit.goal_days))
+    assert seen == [(7, 14), (14, 21), (21, 30), (30, 60)]
+    # a backfilled streak jumps straight past goals it already beat
+    other = Habit.objects.create(user=user, name="Read", goal_days=7)
+    assert goals.sync(other, 25, start).goal_days == 7 and other.goal_days == 30
+
+
+def test_top_goal_stays():
+    client, user = make_client()
+    habit = Habit.objects.create(user=user, name="Max", goal_days=365)
+    assert goals.sync(habit, 365, timezone.localdate()).goal_days == 365
+    habit.refresh_from_db()
+    assert habit.goal_days == 365
