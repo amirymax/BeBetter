@@ -55,9 +55,16 @@ def completion_rate(habit, done_dates: set, today: date, start: date, window_day
     return round(done / due, 4) if due else 0.0
 
 
-def history(habit, done_dates: set, today: date, start: date, days: int = 183):
-    """Per-day list for the heatmap, oldest first. Always `days` long; days before `start` are not due."""
-    first = today - timedelta(days=days - 1)
+# The day BeBetter (the habit tracker) went live: the heatmap starts here.
+LAUNCH_DATE = date(2026, 11, 30)
+
+
+def history(habit, done_dates: set, today: date, start: date, first: date | None = None):
+    """
+    Per-day list for the heatmap, oldest first: from the launch day (or the habit's start, if
+    earlier) to today. Days before `start` are not due.
+    """
+    first = min(first or LAUNCH_DATE, start, today)
     return [
         {"date": day.isoformat(), "done": day in done_dates, "due": day >= start and habit.is_due(day)}
         for day in _days(first, today)

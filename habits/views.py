@@ -103,6 +103,20 @@ class HabitViewSet(viewsets.ModelViewSet):
             "new_achievement": goals.badge_json(new_badge) if new_badge else None,  # show a celebration
         })
 
+    @action(detail=False, methods=["post"])
+    def reorder(self, request):
+        """Body {ids: [...]}: the user's habits in their new order (others keep theirs, after these)."""
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not ids or any(not isinstance(i, int) or isinstance(i, bool) for i in ids):
+            raise ValidationError({"ids": [_("Send a list of habit ids.")]})
+        mine = {h.id: h for h in Habit.objects.filter(user=request.user)}
+        ordered = [mine[i] for i in dict.fromkeys(ids) if i in mine]
+        rest = [h for h in sorted(mine.values(), key=lambda h: (h.position, h.created_at, h.id)) if h not in ordered]
+        for n, habit in enumerate(ordered + rest, start=1):
+            habit.position = n
+        Habit.objects.bulk_update(ordered + rest, ["position"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=True, methods=["get"])
     def stats(self, request, pk=None):
         habit = self.get_object()

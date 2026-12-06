@@ -23,10 +23,18 @@ class Habit(models.Model):
     goal_days = models.PositiveSmallIntegerField(null=True, blank=True)  # target streak (scheduled days in a row)
     # Mini game that ticks this habit automatically when the user finishes a round (games app)
     game = models.CharField(max_length=20, choices=GAME_CHOICES, null=True, blank=True)
+    # Order on the Today list (set by the user by dragging); new habits go to the end
+    position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["created_at", "id"]
+        ordering = ["position", "created_at", "id"]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.position and self.user_id:
+            last = Habit.objects.filter(user_id=self.user_id).aggregate(m=models.Max("position"))["m"]
+            self.position = (last or 0) + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.user})"

@@ -187,5 +187,28 @@ def test_stats(api):
     assert res.data["current_streak"] == 3
     assert res.data["best_streak"] == 3
     assert res.data["completion_rate_30d"] == round(3 / 9, 4)  # 9 past days, today not done yet
-    assert len(res.data["history"]) == 183
+    assert res.data["history"][0]["date"] == min(today - timedelta(days=9), date(2026, 11, 30)).isoformat()
+    assert res.data["history"][-1]["date"] == today.isoformat()
     assert sum(r["due"] for r in res.data["history"]) == 10
+
+
+def test_reorder_and_new_habits_go_last(api):
+    client, user = api
+    a, b, c = (Habit.objects.create(user=user, name=n) for n in "abc")
+    res = client.post("/api/habits/reorder/", {"ids": [c.id, a.id]}, format="json")
+    assert res.status_code == 204
+    assert [h["name"] for h in client.get("/api/habits/").data] == ["c", "a", "b"]
+    assert [i["habit"]["name"] for i in client.get("/api/today/").data] == ["c", "a", "b"]
+    client.post("/api/habits/", {"name": "d", "schedule_type": "daily", "weekdays": []}, format="json")
+    assert [h["name"] for h in client.get("/api/habits/").data][-1] == "d"
+
+
+def test_reorder_ignores_other_users_habits(api):
+    client, user = api
+    _, other = make_client("bob")
+    theirs = Habit.objects.create(user=other, name="x")
+    mine = Habit.objects.create(user=user, name="m")
+    assert client.post("/api/habits/reorder/", {"ids": [theirs.id, mine.id]}, format="json").status_code == 204
+    theirs.refresh_from_db()
+    assert theirs.position == 1  # untouched
+    assert client.post("/api/habits/reorder/", {"ids": "nope"}, format="json").status_code == 400

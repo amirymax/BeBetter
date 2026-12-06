@@ -38,7 +38,8 @@ Auth: `Authorization: Bearer <token>`. Optional `X-Timezone: <IANA name>` (e.g. 
 | GET / PATCH / DELETE | `/api/habits/{id}/` | | `Habit` |
 | GET | `/api/today/?date=YYYY-MM-DD` | | `[{habit, done}]` |
 | PUT | `/api/habits/{id}/logs/{YYYY-MM-DD}/` | `done` | `{date, done, current_streak, best_streak, goal_days, goal_progress, new_achievement}` — `new_achievement` is a `Badge` the moment a goal is reached, else `null` |
-| GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` |
+| GET | `/api/habits/{id}/stats/` | | `{current_streak, best_streak, completion_rate_30d, history[{date, done, due}]}` — `history` runs from the launch day (2026-11-30, or the habit's start if earlier) to today |
+| POST | `/api/habits/reorder/` | `ids[]` | `204` — sets the order of the user's habits (lists and Today follow it; ids not sent keep their order after these; new habits go last) |
 | GET | `/api/achievements/` | | `Badge[]` newest first: `{id, habit_id (null if the habit was deleted), habit_name, emoji, goal_days, tier, achieved_on, next_goal}` |
 | GET / PATCH | `/api/ranking/?period=week\|month\|all` | PATCH: `visible` (opt in/out) | `{period, top[{rank, name, username, points, is_me}] (top 50), me{rank, points, visible}, participants}` |
 | GET | `/api/games/` | — | `[{game, level, lower_is_better, best, today_best, last, plays}]` for `memory`, `numbers`, `sudoku` (ms, lower wins), `colors` (points); sudoku has one entry per `level` (`easy`, `medium`, `hard`), `jigsaw` one summary entry (plays summed; per-level bests from its own endpoint), other games `level: null`; nulls before the first play |

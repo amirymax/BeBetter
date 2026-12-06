@@ -42,7 +42,7 @@ def make_user(username="ali", tg_id=111, tz="Asia/Dushanbe", lang="en"):
     TelegramLink.objects.create(user=user, telegram_id=tg_id)
     ReminderSettings.objects.create(user=user, timezone=tz, language=lang)
     Habit.objects.filter(pk=Habit.objects.create(user=user, name="Read", emoji="📖").pk).update(
-        created_at=timezone.now() - timedelta(days=10))
+        created_at=at(9, day=date(2026, 11, 22)))
     return user
 
 
@@ -226,7 +226,7 @@ def test_push_reminder_without_telegram(vapid, pushes, sent):
     user = User.objects.create_user("web", password="x")  # no Telegram link
     ReminderSettings.objects.create(user=user, timezone="Asia/Dushanbe")
     Habit.objects.filter(pk=Habit.objects.create(user=user, name="Run", emoji="🏃").pk).update(
-        created_at=timezone.now() - timedelta(days=3))
+        created_at=at(9, day=date(2026, 11, 29)))
     PushSubscription.objects.create(user=user, endpoint=SUB["endpoint"], p256dh="k", auth="a")
     stats = send_due(at(12, 2), pause=0)
     assert stats["push_sent"] == 1 and stats["sent"] == 0 and sent == []
