@@ -238,3 +238,9 @@ msgstr ""
 #: tgauth/views.py:258
 msgid "This Telegram account or username is already in use."
 msgstr "Этот Telegram или имя пользователя уже заняты."
+
+msgid "Write what needs to be done."
+msgstr "Напишите, что нужно сделать."
+
+msgid "Use PATCH to edit a task."
+msgstr "Для изменения задачи используйте PATCH."

@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'reminders',
     'ranking',
     'games',
+    'tasks',
 ]
 
 MIDDLEWARE = [

@@ -23,5 +23,6 @@ urlpatterns = [
     path('api/', include('reminders.urls')),
     path('api/', include('ranking.urls')),  # opt-in leaderboard
     path('api/', include('games.urls')),  # mini games: personal bests
+    path('api/', include('tasks.urls')),  # day planner
     path('', include('accounts.urls')),
 ]
