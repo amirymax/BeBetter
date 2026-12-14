@@ -11,6 +11,8 @@ class Task(models.Model):
     time = models.TimeField(null=True, blank=True)
     done = models.BooleanField(default=False)
     done_at = models.DateTimeField(null=True, blank=True)
+    pinned = models.BooleanField(default=False)
+    manual_order = models.BooleanField(default=False)
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 

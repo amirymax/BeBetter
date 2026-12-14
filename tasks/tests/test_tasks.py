@@ -64,3 +64,24 @@ def test_overdue_and_move():
     assert api.get("/api/tasks/overdue/").data == []
     titles = [t["title"] for t in api.get(f"/api/tasks/?date={today.isoformat()}").data]
     assert titles == ["Today", "Old"]  # moved task goes last
+
+
+def test_task_order_and_pins():
+    api, user = make_client()
+    _, other = make_client("bob")
+    day = timezone.localdate()
+    a = Task.objects.create(user=user, date=day, title="A")
+    b = Task.objects.create(user=user, date=day, title="B", time="09:00")
+    foreign = Task.objects.create(user=other, date=day, title="C")
+    later = Task.objects.create(user=user, date=day + timedelta(days=1), title="D")
+
+    def order():
+        return [t["id"] for t in api.get(f"/api/tasks/?date={day}").data]
+
+    for ids in ([a.id], [a.id, a.id], [a.id, foreign.id], [a.id, later.id], [a.id, b.id]):
+        response = api.post("/api/tasks/reorder/", {"date": str(day), "ids": ids}, format="json")
+        assert response.status_code == (204 if ids == [a.id, b.id] else 400)
+    assert order() == [a.id, b.id]
+    for pinned in (True, False):
+        assert api.patch(f"/api/tasks/{b.id}/", {"pinned": pinned}, format="json").data["pinned"] == pinned
+        assert order() == ([b.id, a.id] if pinned else [a.id, b.id])

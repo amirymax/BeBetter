@@ -1,9 +1,10 @@
 from datetime import date
 
-from django.db.models import Max
+from django.db import transaction
+from django.db.models import F, Max
 from django.utils import timezone
 from django.utils.translation import gettext as _
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -23,12 +24,17 @@ def _parse_date(value, field="date") -> date:
         raise ValidationError({field: [_("Use the format YYYY-MM-DD.")]})
 
 
+class OrderSerializer(serializers.Serializer):
+    date = serializers.DateField()
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1), allow_empty=False)
+
+
 class TaskViewSet(viewsets.ModelViewSet):
     """
     GET    /api/tasks/?date=YYYY-MM-DD   tasks of that day
     GET    /api/tasks/overdue/           unfinished tasks from days before today (user's timezone)
     POST   /api/tasks/                   {title, date, time?}
-    PATCH  /api/tasks/<id>/              any of {title, date, time, done}
+    PATCH  /api/tasks/<id>/              any of {title, date, time, done, pinned}
     DELETE /api/tasks/<id>/
     """
 
@@ -40,7 +46,27 @@ class TaskViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         day = _parse_date(request.query_params.get("date"))
-        return Response(self.get_serializer(self.get_queryset().filter(date=day), many=True).data)
+        tasks = self.get_queryset().filter(date=day)
+        order = ["-pinned"]
+        if not tasks.filter(manual_order=True).exists():
+            order.append(F("time").asc(nulls_last=True))
+        return Response(self.get_serializer(tasks.order_by(*order, "position", "id"), many=True).data)
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def reorder(self, request):
+        payload = OrderSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        ids = payload.validated_data["ids"]
+        tasks = list(self.get_queryset().select_for_update().filter(date=payload.validated_data["date"]).order_by("id"))
+        positions = {pk: i for i, pk in enumerate(ids, 1)}
+        if len(positions) != len(ids) or set(positions) != {task.pk for task in tasks}:
+            raise ValidationError({"ids": [_("Include each task for this date exactly once.")]})
+        for task in tasks:
+            task.position = positions[task.pk]
+            task.manual_order = True
+        Task.objects.bulk_update(tasks, ["position", "manual_order"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get"])
     def overdue(self, request):
@@ -60,6 +86,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         new_day = serializer.validated_data.get("date")
         if new_day and new_day != task.date:  # moved to another day: goes to the end of that day
             last = self.get_queryset().filter(date=new_day).aggregate(m=Max("position"))["m"]
+            extra["manual_order"] = False
             extra["position"] = (last or 0) + 1
         serializer.save(**extra)
 

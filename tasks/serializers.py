@@ -10,7 +10,7 @@ class TaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Task
-        fields = ["id", "title", "date", "time", "done", "position", "created_at"]
+        fields = ["id", "title", "date", "time", "done", "pinned", "position", "created_at"]
         read_only_fields = ["id", "position", "created_at"]
 
     def validate_title(self, value):
