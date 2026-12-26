@@ -48,7 +48,7 @@ class GameRecord(models.Model):
 class GameSession(models.Model):
     """
     One round, opened by the app when the clock starts. The server's own start time lets it check
-    the result: a timed result can't be faster than the time that really passed (breaks included),
+    the result: puzzles report active time, quick timed games include breaks,
     and a colours round must really last its 45 seconds. Used once, then deleted.
     """
 

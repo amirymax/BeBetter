@@ -22,6 +22,8 @@ from .models import GAMES, LEVELS, PROGRESSION, GameRecord, GameSession
 
 # Server-side check of a result (see GameSession)
 SESSION_TTL = timedelta(hours=25)
+RESUMABLE = {"sudoku", "jigsaw"}
+PUZZLE_TTL = timedelta(days=30)
 NETWORK_ALLOWANCE_MS = 3000  # the app's clock starts a moment after the server's, and the result arrives a moment later
 COLORS_ROUND_MS = 45_000
 MAX_OPEN_SESSIONS = 20
@@ -116,7 +118,11 @@ def start(request, game):
         raise NotFound()
     level = _level(request, game)
     mine = GameSession.objects.filter(user=request.user)
-    mine.filter(started_at__lt=timezone.now() - SESSION_TTL).delete()
+    now = timezone.now()
+    mine.exclude(game__in=RESUMABLE).filter(started_at__lt=now - SESSION_TTL).delete()
+    mine.filter(game__in=RESUMABLE, started_at__lt=now - PUZZLE_TTL).delete()
+    # Quick rounds must not evict a saved puzzle while its player is away.
+    mine = mine.filter(game=game) if game in RESUMABLE else mine.exclude(game__in=RESUMABLE)
     keep = list(mine.order_by("-started_at").values_list("pk", flat=True)[:MAX_OPEN_SESSIONS - 1])
     mine.exclude(pk__in=keep).delete()
     session = GameSession.objects.create(user=request.user, game=game, level=level)
@@ -126,7 +132,8 @@ def start(request, game):
 def _ranked_score(request, game, level, score):
     """
     The result as the server can vouch for it, or None (no or unknown session: kept as a personal result only).
-    Timed games: never faster than the time since the session started, minus a small allowance for the network.
+    Resumable puzzles use the app clock, which stops between visits.
+    Quick timed games: never faster than the time since the session started, minus a small allowance for the network.
     Colours: only counts when the round really lasted its 45 seconds.
     """
     try:
@@ -138,6 +145,11 @@ def _ranked_score(request, game, level, score):
         return None
     session.delete()
     elapsed = (timezone.now() - session.started_at).total_seconds() * 1000
+    if game in RESUMABLE:
+        # The server knows wall time only. Active play cannot exceed that interval.
+        if elapsed > PUZZLE_TTL.total_seconds() * 1000 or score > elapsed + NETWORK_ALLOWANCE_MS:
+            return None
+        return score
     if elapsed > SESSION_TTL.total_seconds() * 1000:
         return None
     lower, _, hi = GAMES[game]

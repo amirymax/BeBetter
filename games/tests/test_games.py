@@ -201,7 +201,7 @@ def test_session_must_match_game_level_and_user(client):
     assert other.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": sid}, format="json").data["ranked"] is None
     assert client.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": "nope"}, format="json").data["ranked"] is None
     r = client.post("/api/games/sudoku/", {"score": 290000, "level": "easy", "session": sid}, format="json").data
-    assert 296000 <= r["ranked"] <= 298000
+    assert r["ranked"] == 290000
 
 
 def test_old_sessions_expire_and_are_capped(client):
@@ -258,3 +258,17 @@ def test_jigsaw_board_more_levels_then_less_time(client):
             c.post("/api/games/jigsaw/", {"score": ms, "level": lv, "session": sid}, format="json")
     top = client.get("/api/games/ranking/?game=jigsaw").data["top"]
     assert [(r["username"], r["levels"], r["score"]) for r in top] == [("bob", 2, 20000), ("cat", 1, 5000)]
+
+
+@pytest.mark.parametrize("game,level", [("jigsaw", "1"), ("sudoku", "medium")])
+def test_resumed_puzzle_board_uses_only_play_time(client, game, level):
+    sid = _start(client, game, level, ago_ms=36 * 3600_000)
+    for _ in range(21):
+        _start(client, "numbers")
+    result = {"score": 600_000, "session": sid, "level": level}
+    assert client.post(f"/api/games/{game}/", result, format="json").data["ranked"] == 600_000
+    assert client.get(f"/api/games/ranking/?game={game}").data["me"]["score"] == 600_000
+    assert client.post(f"/api/games/{game}/", result, format="json").data["ranked"] is None
+    for age in (1000, 31 * 86400_000):
+        result["session"] = _start(client, game, level, ago_ms=age)
+        assert client.post(f"/api/games/{game}/", result, format="json").data["ranked"] is None
